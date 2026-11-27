@@ -339,24 +339,6 @@
       const resp = await originalFetch("/api/auth/me", { headers: { Authorization: "Bearer " + token } });
       if (resp.status === 401) auth.clear();
     }
-    const fs = document.getElementById("fs-toggle");
-    if (fs) {
-      if (!document.fullscreenEnabled) { fs.hidden = true; }
-      else {
-        const render = () => {
-          const on = !!document.fullscreenElement;
-          fs.dataset.fullscreen = on ? "true" : "false";
-          fs.setAttribute("aria-label", on ? "Vollbild verlassen" : "Vollbild");
-          fs.title = on ? "Vollbild verlassen (Esc)" : "Vollbild";
-        };
-        render();
-        document.addEventListener("fullscreenchange", render);
-        fs.addEventListener("click", () => {
-          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-          else document.documentElement.requestFullscreen().catch(() => toast("Vollbild ist hier nicht erlaubt.", true));
-        });
-      }
-    }
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
     }

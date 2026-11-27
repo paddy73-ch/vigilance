@@ -10,6 +10,11 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   gelöschte Gäste, Windows/HAOS, Snapshot vor Aktionen, Aufräumen (alte Header, Compiler) samt violettem
   Balkenende, Zeitplan, Hostliste; Schlüssel für parallele Scans korrigiert (`discovery.ssh.parallel_jobs`).
 
+## 0.21.2 – 2026-11-27
+
+### Entfernt
+- Der Vollbild-Knopf in der Leiste ist wieder weg (nur `display: standalone` der installierten App).
+
 ## 0.21.1 – 2026-11-27
 
 ### Geändert
