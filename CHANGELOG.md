@@ -10,6 +10,13 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   gelöschte Gäste, Windows/HAOS, Snapshot vor Aktionen, Aufräumen (alte Header, Compiler) samt violettem
   Balkenende, Zeitplan, Hostliste; Schlüssel für parallele Scans korrigiert (`discovery.ssh.parallel_jobs`).
 
+## 0.21.1 – 2026-11-27
+
+### Geändert
+- Die installierte App startet wieder als `standalone` (eigenes Fenster mit Titelleiste) statt
+  `fullscreen`; `display_override` ist entfernt. Vollbild gibt es weiterhin über den Knopf oben rechts
+  (Fullscreen API).
+
 ## 0.21.0 – 2026-11-27
 
 ### Neu
