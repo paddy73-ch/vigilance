@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% block title %}Schwachstellen{% endblock %}
 {% block page_script %}<script defer src="/static/js/drawer.js?v={{ asset_version }}"></script><script defer src="/static/js/pages/vulnerabilities.js?v={{ asset_version }}"></script>{% endblock %}
 {% block content %}
 <div x-data="vulnPage" x-cloak @vigilance-changed.window="load()">

@@ -14,6 +14,8 @@ app = FastAPI(title="Vigilance", lifespan=lifespan)
 CONTENT_SECURITY_POLICY = "; ".join([
     "default-src 'self'",
     "script-src 'self' 'unsafe-eval'",
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "style-src 'self'",
     "img-src 'self' data:",
     "font-src 'self'",

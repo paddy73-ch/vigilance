@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% block title %}Behobene Lücken{% endblock %}
 {% block page_script %}<script defer src="/static/js/drawer.js?v={{ asset_version }}"></script><script defer src="/static/js/pages/fixes.js?v={{ asset_version }}"></script>{% endblock %}
 {% block content %}
 <div x-data="fixesPage" x-cloak @vigilance-changed.window="load()">

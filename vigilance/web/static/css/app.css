@@ -391,13 +391,15 @@ pre.log { margin: 0; padding: 10px 12px; max-height: 340px; overflow: auto; back
 .grow { flex: 1 1 320px; }
 
 /* Hell/Dunkel-Schalter: zeigt das Ziel (Mond im hellen, Sonne im dunklen Modus) */
-.theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0;
+.theme-toggle, .fs-toggle { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0;
   border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
-.theme-toggle:hover { border-color: var(--action); color: var(--action); }
-.theme-toggle:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
-.theme-toggle svg { width: 20px; height: 20px; fill: currentColor; }
+.theme-toggle:hover, .fs-toggle:hover { border-color: var(--action); color: var(--action); }
+.theme-toggle:focus-visible, .fs-toggle:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+.theme-toggle svg, .fs-toggle svg { width: 20px; height: 20px; fill: currentColor; }
 .theme-toggle .icon-sun, :root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
 :root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+.fs-toggle .icon-shrink, .fs-toggle[data-fullscreen="true"] .icon-expand { display: none; }
+.fs-toggle[data-fullscreen="true"] .icon-shrink { display: block; }
 
 /* Übersicht: Hinweis mit einer Aktion (z. B. überflüssige Kernel) */
 .notice-row { display: flex; align-items: center; gap: 20px; padding: 18px 20px; border-left: 3px solid var(--warn); }

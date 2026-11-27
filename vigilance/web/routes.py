@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from vigilance import __version__ as _app_version
@@ -52,6 +52,20 @@ async def limitations_page(request: Request, current_user: User = Depends(get_cu
 
 router.add_api_route("/admin/limits", limitations_page, response_class=HTMLResponse, include_in_schema=False)
 router.add_api_route("/admin/actions", _page("admin_actions.html"), response_class=HTMLResponse, include_in_schema=False)
+
+# PWA: Manifest und Service Worker müssen im Root-Scope liegen, nicht unter /static.
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+@router.get("/manifest.webmanifest", include_in_schema=False)
+async def manifest() -> FileResponse:
+    return FileResponse(STATIC_DIR / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@router.get("/sw.js", include_in_schema=False)
+async def service_worker() -> FileResponse:
+    return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/hosts/{inventory_id}", response_class=HTMLResponse, include_in_schema=False)

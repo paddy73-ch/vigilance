@@ -16,6 +16,8 @@
   }
   function apply(theme) {
     root.dataset.theme = theme;
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#0d1419" : "#ffffff");
     var btn = document.getElementById("theme-toggle");
     if (btn) label(btn, theme);
   }

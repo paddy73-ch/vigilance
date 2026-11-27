@@ -10,6 +10,20 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   gelöschte Gäste, Windows/HAOS, Snapshot vor Aktionen, Aufräumen (alte Header, Compiler) samt violettem
   Balkenende, Zeitplan, Hostliste; Schlüssel für parallele Scans korrigiert (`discovery.ssh.parallel_jobs`).
 
+## 0.21.0 – 2026-11-27
+
+### Neu
+- **Als App installierbar (PWA):** Vigilance lässt sich in Chrome/Edge als eigenständiges Fenster
+  installieren und startet dann ohne Browser-Leiste. Dafür gibt es ein Web-App-Manifest
+  (`/manifest.webmanifest`), passende Icons (192/512, maskierbares 512) und einen Service Worker
+  (`/sw.js`), der die Oberfläche offline verfügbar hält; API-Aufrufe laufen immer über das Netz und
+  werden nie zwischengespeichert. Die Statusleiste folgt dem Hell/Dunkel-Modus.
+- **Vollbild:** Das Manifest startet die installierte App als `fullscreen` (Fallback `standalone` über
+  `display_override`). Zusätzlich schaltet ein neuer Knopf oben rechts (neben Hell/Dunkel) per Fullscreen
+  API ins Vollbild und zurück (Esc beendet); ohne Browser-`fullscreenEnabled` wird er ausgeblendet.
+- **Titel:** Der Fenster-/Tab-Titel ist auf allen Seiten schlicht `Vigilance` (die Seiten tragen keinen
+  eigenen Titel mehr).
+
 ## 0.20.3 – 2026-11-26
 
 ### Behoben
