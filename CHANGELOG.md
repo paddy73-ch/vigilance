@@ -10,6 +10,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   gelöschte Gäste, Windows/HAOS, Snapshot vor Aktionen, Aufräumen (alte Header, Compiler) samt violettem
   Balkenende, Zeitplan, Hostliste; Schlüssel für parallele Scans korrigiert (`discovery.ssh.parallel_jobs`).
 
+## 0.21.3 – 2026-11-28
+
+### Geändert
+- `theme_color` im Manifest ist jetzt `#0d1419`: Die Systemleiste (Menü/Home/Zurück) der installierten
+  Android-App ist damit dunkel statt weiß.
+
 ## 0.21.2 – 2026-11-27
 
 ### Entfernt
