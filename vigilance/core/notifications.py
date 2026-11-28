@@ -47,6 +47,7 @@ def format_finding_message(finding: VulnerabilityFinding, tool: DiscoveredTool, 
         f"**Host:** {inventory.name} ({inventory.ip_address or 'no IP'})",
         f"**Proxmox Node:** {inventory.node.name if inventory.node else 'Unknown'}",
         f"**Source:** {tool.source_type}",
+        f"**ToDo:** {'ja – Fix vorhanden' if finding.fixed_version else 'nein – kein Fix verfügbar'}",
         "",
         f"**Description:** {cve.description or 'No description available'}",
         "",
@@ -133,7 +134,8 @@ async def notify_finding(finding: VulnerabilityFinding, tool: DiscoveredTool, in
 
     await send_gotify_message(
         config=config,
-        title=f"[Vigilance] {cve.severity or 'Unknown'} CVE in {tool.tool_name}",
+        title=f"[Vigilance] {cve.severity or 'Unknown'} CVE in {tool.tool_name}"
+              + (" – ToDo" if finding.fixed_version else ""),
         message=message,
         priority=priority,
         extras={"client::display": {"contentType": "text/markdown"}},
@@ -169,7 +171,8 @@ async def notify_digest(findings_data: List[dict]):
             tool = item["tool"]
             inv = item["inventory"]
             cve = item["cve"]
-            lines.append(f"- **{cve.cve_id}** in `{tool.tool_name}` on `{inv.name}` ({inv.ip_address or 'no IP'})")
+            fix = "Fix vorhanden" if item["finding"].fixed_version else "kein Fix"
+            lines.append(f"- **{cve.cve_id}** in `{tool.tool_name}` on `{inv.name}` ({inv.ip_address or 'no IP'}) – {fix}")
         if len(items) > 10:
             lines.append(f"  *... and {len(items) - 10} more*")
         lines.append("")

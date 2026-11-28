@@ -510,3 +510,6 @@ td .info::after { left: -8px; transform: none; }
 .switch-row.off { opacity: .55; cursor: default; }
 .question { padding: 12px 14px; border-radius: var(--radius); background: var(--action-soft); }
 button.link { border: 0; background: none; padding: 0; color: var(--action); font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* Scan läuft: Busy-Zeiger (Fortschritts-Spinner des Systems) statt normalem Pfeil */
+body.is-scanning, body.is-scanning * { cursor: progress; }

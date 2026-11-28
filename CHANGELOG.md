@@ -10,6 +10,15 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   gelöschte Gäste, Windows/HAOS, Snapshot vor Aktionen, Aufräumen (alte Header, Compiler) samt violettem
   Balkenende, Zeitplan, Hostliste; Schlüssel für parallele Scans korrigiert (`discovery.ssh.parallel_jobs`).
 
+## 0.21.4 – 2026-11-28
+
+### Neu
+- **Gotify nennt den Fix:** Jede Meldung enthält eine Zeile `**ToDo:** ja – Fix vorhanden` bzw.
+  `nein – kein Fix verfügbar`; der Titel bekommt bei einem Fix ein „– ToDo“. Im Digest steht pro
+  Befund „Fix vorhanden“ oder „kein Fix“.
+- **Busy-Zeiger beim Scan:** Läuft ein Scan, zeigt die Übersicht den Fortschritts-Zeiger des Systems
+  (`cursor: progress`) und `aria-busy` am Hauptbereich.
+
 ## 0.21.3 – 2026-11-28
 
 ### Geändert

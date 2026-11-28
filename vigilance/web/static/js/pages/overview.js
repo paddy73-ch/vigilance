@@ -18,6 +18,7 @@ document.addEventListener("alpine:init", () => {
       try {
         this.data = await V.api("/api/overview");
         this.error = null;
+        this.busy(this.scanning());
         if (this.scanning()) setTimeout(() => this.load(), 5000);
       } catch (e) {
         this.error = e.message;
@@ -108,6 +109,12 @@ document.addEventListener("alpine:init", () => {
     },
 
     scanning() { return !!(this.data && this.data.last_scan && this.data.last_scan.status === "running"); },
+    // Busy cursor + aria-busy, solange ein Scan läuft
+    busy(on) {
+      document.body.classList.toggle("is-scanning", !!on);
+      const main = document.querySelector("main.page");
+      if (main) main.setAttribute("aria-busy", on ? "true" : "false");
+    },
     scanDot() {
       const s = this.data && this.data.last_scan;
       if (!s) return "idle";
