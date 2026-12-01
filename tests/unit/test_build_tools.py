@@ -126,3 +126,43 @@ async def test_cleanup_on_the_board(client, any_engine):  # noqa: F811
         {h["id"]: h for h in (await client.get("/api/hosts")).json()}[ida]["cleanup"]["build"] is None
     await client.put(f"/api/hosts/{ida}/build-tools", headers=AUTH, json={"needed": False})
     assert {h["id"]: h for h in (await client.get("/api/hosts")).json()}[ida]["cleanup"]["build"] == "remove"
+
+
+@pytest.mark.asyncio
+async def test_package_bar(client, any_engine):  # noqa: F811
+    """Every package once, by its worst open finding; removable/maybe taken from the finding-free rest."""
+    from vigilance.database.models import CVEEntry, DiscoveredTool, VulnerabilityFinding
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as db:
+        node = await crud.get_proxmox_node_by_name(db, "pve") or \
+            await crud.create_proxmox_node(db, name="pve", url="x", token_id="t", token_secret="s")
+        inv = await crud.upsert_inventory(db, proxmox_node_id=node.id, vmid=136, name="barhost", type="lxc",
+                                          status="running")
+        inv.removal_check = json.dumps({"build": parse_build_output(PVE_OUTPUT)})  # 2 old headers, 4 tools: ask
+        cves = {}
+        for cid, sev in (("CVE-2099-1", "CRITICAL"), ("CVE-2099-2", "HIGH"), ("CVE-2099-3", "LOW"), ("CVE-2099-4", "HIGH")):
+            cves[cid] = CVEEntry(cve_id=cid, source="osv", severity=sev)
+            db.add(cves[cid])
+        await db.flush()
+        tools = {}
+        for name in [f"p{i}" for i in range(12)]:
+            tools[name] = DiscoveredTool(inventory_id=inv.id, source_type="ssh_pkg", tool_name=name, detected_version="1")
+            db.add(tools[name])
+        await db.flush()
+
+        def finding(tool, cve, fix, status="open", urgency=None):
+            db.add(VulnerabilityFinding(discovered_tool_id=tools[tool].id, cve_entry_id=cves[cve].id, status=status,
+                                        fix_available=fix, urgency=urgency))
+        finding("p0", "CVE-2099-1", True)                    # critical, fixable
+        finding("p1", "CVE-2099-1", False)                   # critical, no fix …
+        finding("p1", "CVE-2099-2", True)                    # … even though its high one has a fix
+        finding("p2", "CVE-2099-3", False)                   # low, no fix
+        finding("p3", "CVE-2099-4", False, urgency="unimportant")  # only unimportant
+        finding("p4", "CVE-2099-1", True, status="fixed")    # fixed: clean
+        finding("p5", "CVE-2099-1", True, status="suppressed")  # exception: clean
+        await db.commit()
+        hid = inv.id
+    h = {x["id"]: x for x in (await client.get("/api/hosts")).json()}[hid]
+    assert h["bar"]["total"] == 12
+    assert h["bar"]["counts"] == {"CRITICAL_fix": 1, "CRITICAL_nofix": 1, "LOW_nofix": 1, "unimportant": 1,
+                                  "removable": 2, "maybe": 4, "clean": 2}

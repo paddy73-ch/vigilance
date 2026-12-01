@@ -380,6 +380,51 @@ def removal_risk(check_json: Optional[str], binaries: List[str]) -> dict:
 # ---------------------------------------------------------------- hosts
 
 
+BAR_PACKAGE_SOURCES = ("ssh_pkg", "ssh_docker")
+UNIMPORTANT = F.urgency == "unimportant"
+
+
+async def package_bar(db: AsyncSession, ids: List[int], cleanup: Dict[int, dict]) -> Dict[int, dict]:
+    """The host bar on the overview: every installed package (source package or Docker image) once, by
+    its worst open finding. "fix" if a fix exists for a finding of that severity, else "nofix". Packages
+    whose open findings Debian rates as unimportant only count as "unimportant". Removable packages
+    (old kernel headers, kernels in a container, compilers answered with "no") and compilers whose
+    question is open are taken from the remaining, finding-free packages."""
+    if not ids:
+        return {}
+    totals = dict((await db.execute(
+        select(T.inventory_id, func.count(func.distinct(PKG_NAME)))
+        .where(T.inventory_id.in_(ids), T.source_type.in_(BAR_PACKAGE_SOURCES))
+        .group_by(T.inventory_id))).all())
+    out = {i: {"total": totals.get(i, 0), "counts": defaultdict(int)} for i in ids}
+    relevant = and_(IS_OPEN, or_(F.urgency.is_(None), not_(UNIMPORTANT)))
+    stmt = (select(T.inventory_id, PKG_NAME,
+                   func.max(case((relevant, SEV_RANK), else_=-1)),
+                   func.max(case((and_(relevant, IS_FIX), SEV_RANK), else_=-1)))
+            .select_from(F).join(T, T.id == F.discovered_tool_id).join(C, C.id == F.cve_entry_id)
+            .where(T.inventory_id.in_(ids), T.source_type.in_(BAR_PACKAGE_SOURCES), IS_OPEN)
+            .group_by(T.inventory_id, PKG_NAME))
+    for inv, _pkg, worst, worst_fix in (await db.execute(stmt)).all():
+        counts = out[inv]["counts"]
+        if worst < 0:
+            counts["unimportant"] += 1
+        else:
+            counts[f"{RANK_TO_SEV[worst]}_{'fix' if worst_fix == worst else 'nofix'}"] += 1
+    for inv, o in out.items():
+        counts = o["counts"]
+        used = sum(counts.values())
+        c = cleanup.get(inv) or {}
+        removable = (c.get("old_headers") or 0) + (c.get("kernel") or 0) + \
+            (len(c.get("build_tools") or []) if c.get("build") == "remove" else 0)
+        maybe = len(c.get("build_tools") or []) if c.get("build") == "ask" else 0
+        free = max(0, o["total"] - used)
+        counts["removable"] = min(removable, free)
+        counts["maybe"] = min(maybe, free - counts["removable"])
+        counts["clean"] = free - counts["removable"] - counts["maybe"]
+        o["counts"] = {k: v for k, v in counts.items() if v}
+    return out
+
+
 async def cleanup_by_host(db: AsyncSession, ids: List[int]) -> Dict[int, dict]:
     """What can be tidied up per host besides fixing findings: headers of kernels that are no longer
     installed, kernel packages in a container, and compilers / build tools whose question is open or
@@ -458,9 +503,11 @@ async def host_summaries(db: AsyncSession, inventory_id: Optional[int] = None) -
     rows = [dict(r._mapping) for r in (await db.execute(stmt)).all()]
     split = await patchable_split(db, inventory_id)
     cleanup = await cleanup_by_host(db, [r["id"] for r in rows])
+    bars = await package_bar(db, [r["id"] for r in rows], cleanup)
     hosts = []
     for r in rows:
         r["cleanup"] = cleanup.get(r["id"])
+        r["bar"] = bars.get(r["id"])
         r.update(split.get(r["id"], {"upgrade_findings": 0, "remove_findings": 0,
                                      "upgrade_packages": 0, "remove_packages": 0}))
         r["level"] = _host_level(r)

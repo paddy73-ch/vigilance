@@ -1,4 +1,23 @@
 document.addEventListener("alpine:init", () => {
+  // Order and meaning of the host bar (left to right). "fix": an update or removal fixes the worst
+  // finding of the package; "nofix": none yet (striped).
+  const BAR_KINDS = [
+    { key: "CRITICAL_fix", cls: "m-CRITICAL", label: "kritische Lücke, behebbar" },
+    { key: "CRITICAL_nofix", cls: "m-CRITICAL nofix", label: "kritische Lücke, noch ohne Fix" },
+    { key: "HIGH_fix", cls: "m-HIGH", label: "hohe Lücke, behebbar" },
+    { key: "HIGH_nofix", cls: "m-HIGH nofix", label: "hohe Lücke, noch ohne Fix" },
+    { key: "MEDIUM_fix", cls: "m-MEDIUM", label: "mittlere Lücke, behebbar" },
+    { key: "MEDIUM_nofix", cls: "m-MEDIUM nofix", label: "mittlere Lücke, noch ohne Fix" },
+    { key: "LOW_fix", cls: "m-LOW", label: "niedrige Lücke, behebbar" },
+    { key: "LOW_nofix", cls: "m-LOW nofix", label: "niedrige Lücke, noch ohne Fix" },
+    { key: "NONE_fix", cls: "m-NONE", label: "Lücke ohne Bewertung, behebbar" },
+    { key: "NONE_nofix", cls: "m-NONE nofix", label: "Lücke ohne Bewertung, noch ohne Fix" },
+    { key: "unimportant", cls: "m-UNIMPORTANT", label: "nur laut Debian unwichtige Lücken" },
+    { key: "removable", cls: "m-TIDY", label: "entfernbar (alte Kernel-Header, Kernel im Container, Compiler)" },
+    { key: "maybe", cls: "m-MAYBE", label: "vielleicht entfernbar (Compiler, Frage offen)" },
+    { key: "clean", cls: "m-OK", label: "keine bekannte Lücke" },
+  ];
+
   Alpine.data("overview", () => ({
     data: null,
     error: null,
@@ -89,12 +108,21 @@ document.addEventListener("alpine:init", () => {
     },
     // Fixable findings by severity (or green: nothing to fix); something to tidy up adds a violet
     // fifth at the end, so a host that is fine stays mostly green.
+    // The host bar: every installed package once, worst open finding first; see BAR_KINDS / legend.
     barSegments(h) {
-      const tidy = h.cleanup ? 20 : 0;
-      if (!tidy) return V.meter(h);
-      const segs = V.meter(h).map((s) => ({ sev: s.sev, pct: (s.pct * (100 - tidy)) / 100 }));
-      if (!segs.length) segs.push({ sev: "OK", pct: 100 - tidy });
-      return [...segs, { sev: "TIDY", pct: tidy }];
+      const counts = (h.bar && h.bar.counts) || {};
+      return BAR_KINDS.filter((k) => counts[k.key]).map((k) => ({
+        key: k.key, cls: k.cls, n: counts[k.key],
+        tip: V.plural(counts[k.key], "Paket", "Pakete") + ": " + k.label,
+      }));
+    },
+    barTitle(h) {
+      const total = h.bar ? h.bar.total : 0;
+      return total ? h.name + ": " + V.plural(total, "Paket", "Pakete") + "\n" + this.barSegments(h).map((s) => s.tip).join("\n") : "";
+    },
+    legend() {
+      const used = new Set(this.active().flatMap((h) => Object.keys((h.bar && h.bar.counts) || {})));
+      return BAR_KINDS.filter((k) => used.has(k.key));
     },
     // compilers, old kernel headers, kernels in containers (see the host page)
     cleanupText(h) {

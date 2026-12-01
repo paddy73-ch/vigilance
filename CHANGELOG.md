@@ -27,6 +27,19 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   gelöschte Gäste, Windows/HAOS, Snapshot vor Aktionen, Aufräumen (alte Header, Compiler) samt violettem
   Balkenende, Zeitplan, Hostliste; Schlüssel für parallele Scans korrigiert (`discovery.ssh.parallel_jobs`).
 
+## 0.22.0 – 2026-12-01
+
+### Geändert
+- **Hostbalken in der Übersicht zeigen den ganzen Host:** Jedes installierte Paket (Quellpaket oder
+  Docker-Image) zählt einmal, nach seiner schwersten offenen Lücke: rot, orange, gelb, blau für kritisch
+  bis niedrig, voll wenn ein Update oder Entfernen sie behebt, gestreift wenn es noch keinen Fix gibt;
+  grau für Lücken ohne Bewertung und für Pakete mit nur laut Debian unwichtigen Lücken; violett für
+  entfernbare Pakete (alte Kernel-Header, Kernel im Container, Compiler nach „Nein“); rosa für Compiler mit
+  offener Frage; grün für Pakete ohne bekannte Lücke. Bisher hiess grün „nichts zu beheben“, auch bei
+  Hunderten Lücken ohne Fix. Jedes vorhandene Stück ist mindestens 4 px breit, die genauen Zahlen stehen
+  im Tooltip, die Farben in einer Legende unter den Karten (nur die vorkommenden). `GET /api/hosts`
+  liefert dafür `bar` pro Host.
+
 ## 0.21.4 – 2026-11-28
 
 ### Neu
