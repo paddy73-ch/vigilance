@@ -122,11 +122,9 @@ def affected(version: str, match: dict) -> Optional[bool]:
 
 async def firmware_cves(model: str, version: str) -> List[dict]:
     """NVD entries for the model's firmware that apply to ``version`` (or cannot be narrowed down)."""
-    from vigilance.config import settings
     cpe = f"cpe:2.3:o:asus:{model.lower()}_firmware"
+    # one small query: no API key needed (an invalid key makes NVD answer 404 for everything)
     headers = {"Accept": "application/json", "User-Agent": "Vigilance/1.0"}
-    if getattr(settings, "nvd_api_key", ""):
-        headers["apiKey"] = settings.nvd_api_key
     # NVD answers 404 when the colons of the CPE are percent-encoded: build the query by hand, and fall
     # back to curl like the NVD source does (vigilance/cve/nvd.py)
     # NVD sometimes answers 404 for valid queries (seen through Cloudflare); try a few times
