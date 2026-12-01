@@ -75,6 +75,29 @@
     </section>
 
     <section class="panel span-all">
+      <div class="panel-head"><h2>Router</h2></div>
+      <div class="panel-pad stack">
+        <p class="faint">Vigilance liest nach jedem Scan per SSH vom Router (Asuswrt): Firmware, Firewall, Weiterleitungen,
+          UPnP und welche Dienste auf der öffentlichen Adresse lauschen. Es ändert nichts. Dafür muss der öffentliche
+          Schlüssel von Vigilance (unten bei „Proxmox und SSH“) auf dem Router eingetragen sein.
+          <strong>Achtung:</strong> Asuswrt kennt kein Nur-Lese-Konto; mit diesem Schlüssel hätte Vigilance vollen
+          Admin-Zugang zum Router.</p>
+        <label class="switch-row"><span class="switch"><input type="checkbox" role="switch" x-model="rcfg.enabled"><span class="track"></span></span>
+          Router per SSH lesen</label>
+        <div class="row-fields">
+          <div class="field"><label for="r-host">IP-Adresse</label><input id="r-host" class="input" x-model.trim="rcfg.host" placeholder="192.168.192.1"></div>
+          <div class="field"><label for="r-port">Port</label><input id="r-port" class="input" type="number" min="1" max="65535" x-model.number="rcfg.port"></div>
+          <div class="field"><label for="r-user">Benutzer</label><input id="r-user" class="input" x-model.trim="rcfg.user" autocomplete="off"></div>
+        </div>
+        <div class="row-actions">
+          <button class="btn btn-primary" @click="saveRouter()">Router speichern</button>
+          <button class="btn" @click="checkRouter()" :disabled="!rcfg.enabled">Jetzt prüfen</button>
+          <span class="faint" x-text="routerMsg"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel span-all">
       <div class="panel-head"><h2>Portweiterleitungen des Routers</h2></div>
       <div class="panel-pad stack">
         <p class="faint">Was der Router aus dem Internet weiterleitet. Vigilance meldet sich nicht am Router an; trag die

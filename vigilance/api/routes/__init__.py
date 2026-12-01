@@ -13,6 +13,7 @@ from vigilance.api.routes import (
     actions,
     threats,
     firewall,
+    router,
 )
 
 api_router = APIRouter()
@@ -29,3 +30,4 @@ api_router.include_router(views.router, prefix="/api", tags=["views"])
 api_router.include_router(actions.router, prefix="/api", tags=["actions"])
 api_router.include_router(threats.router, prefix="/api", tags=["threats"])
 api_router.include_router(firewall.router, prefix="/api", tags=["firewall"])
+api_router.include_router(router.router, prefix="/api", tags=["router"])

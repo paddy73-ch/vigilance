@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block page_script %}<script defer src="/static/js/drawer.js?v={{ asset_version }}"></script><script defer src="/static/js/pages/threats.js?v={{ asset_version }}"></script>{% endblock %}
+{% block page_script %}<script defer src="/static/js/router.js?v={{ asset_version }}"></script><script defer src="/static/js/drawer.js?v={{ asset_version }}"></script><script defer src="/static/js/pages/threats.js?v={{ asset_version }}"></script>{% endblock %}
 {% block content %}
 <div x-data="threatsPage" x-cloak @vigilance-changed.window="load()">
   <div class="page-head">
@@ -25,6 +25,7 @@
     <span><span class="dot" :class="{ bad: exposureGap() }"></span><span x-text="exposureText()" :title="exposureTitle()"></span></span>
   </div>
 
+  {% include "_router.html" %}
   <section class="panel inet-panel" x-show="data">
     <div class="panel-head"><h2>Aus dem Internet erreichbar</h2>
       <span class="faint" x-text="inetSummary()"></span></div>
