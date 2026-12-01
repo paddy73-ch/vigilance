@@ -127,8 +127,14 @@ async def firmware_cves(model: str, version: str) -> List[dict]:
     headers = {"Accept": "application/json", "User-Agent": "Vigilance/1.0"}
     if getattr(settings, "nvd_api_key", ""):
         headers["apiKey"] = settings.nvd_api_key
+    # NVD answers 404 when the colons of the CPE are percent-encoded: build the query by hand, and fall
+    # back to curl like the NVD source does (vigilance/cve/nvd.py)
+    url = f"{NVD_URL}?virtualMatchString={cpe}&resultsPerPage=500"
     async with httpx.AsyncClient(timeout=60, headers=headers, trust_env=False) as client:
-        r = await client.get(NVD_URL, params={"virtualMatchString": cpe, "resultsPerPage": 500})
+        r = await client.get(url)
+    if r.status_code == 404:
+        data = await _curl_json(url, headers)
+    else:
         r.raise_for_status()
         data = r.json()
     out = []
@@ -156,6 +162,18 @@ async def firmware_cves(model: str, version: str) -> List[dict]:
         desc = next((d["value"] for d in c.get("descriptions") or [] if d.get("lang") == "en"), "")
         out.append({"id": c.get("id"), "state": state, "score": score, "severity": sev, "summary": desc[:300]})
     return out
+
+
+async def _curl_json(url: str, headers: dict) -> dict:
+    import asyncio
+    args = ["curl", "-fsS", "--max-time", "60"]
+    for k, v in headers.items():
+        args += ["-H", f"{k}: {v}"]
+    proc = await asyncio.create_subprocess_exec(*args, url, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    out, err = await proc.communicate()
+    if proc.returncode:
+        raise RuntimeError(f"curl {proc.returncode}: {err.decode(errors='replace')[:120]}")
+    return json.loads(out)
 
 
 def check(cfg: dict) -> dict:
