@@ -42,6 +42,7 @@ DOCKER = {"nftables": [
     _rule("nat", "DOCKER", [{"match": {"op": "!=", "left": {"meta": {"key": "iifname"}}, "right": "br-1"}},
                             dport("tcp", 8000), {"counter": None},
                             {"dnat": {"addr": "172.19.0.3", "port": 8000}}], family="ip"),
+    _rule("nat", "DOCKER", [dport("tcp", 9443), {"xt": {"type": "target", "name": "DNAT"}}], family="ip"),
     _chain("proxmox-firewall", "input", "input", "drop"),
 ]}
 
@@ -63,7 +64,7 @@ def test_ufw_like_rules():
 
 def test_docker_published_port():
     fw = reduce_ruleset(DOCKER)
-    assert fw["docker_published"] == ["tcp/8000"] and fw["docker"]
+    assert fw["docker_published"] == ["tcp/8000", "tcp/9443"] and fw["docker"]
     assert all(c["table"] != "proxmox-firewall" for c in fw["chains"])
     r = evaluate_guest(fw, "tcp", "8000", docker_port=True)
     assert r["state"] == "none" and "DOCKER-USER" in r["notes"][0]

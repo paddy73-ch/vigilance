@@ -109,9 +109,9 @@ def reduce_ruleset(data: Optional[dict]) -> Optional[dict]:
             rules.setdefault(key, []).append(rr.get("expr") or [])
             # Docker publishes ports with DNAT rules in the nat table, chain DOCKER
             if rr.get("chain") == "DOCKER" and rr.get("table") == "nat":
-                text = str(rr.get("expr"))
-                if "dnat" in text:
-                    simple = _rule([e for e in rr.get("expr") or [] if "dnat" not in e])
+                text = str(rr.get("expr")).lower()
+                if "dnat" in text:  # native {"dnat": ...} or iptables-nft {"xt": {"name": "DNAT"}}
+                    simple = _rule([e for e in rr.get("expr") or [] if "dnat" not in e and "xt" not in e])
                     if simple["proto"] and simple["dports"]:
                         for p in simple["dports"]:
                             published.append(f"{simple['proto']}/{p}")

@@ -5,6 +5,20 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.25.0 – 2026-12-01
+
+### Neu
+- **Firewall im Host:** Die Einsatzprüfung liest jetzt auch `nft -j list ruleset` (nftables, iptables-nft,
+  ufw). Die Bedrohungsseite wertet je Port beide Ebenen aus, Proxmox-Firewall und Firewall im Host; die
+  strengere zählt, der Tooltip zeigt beide.
+- **Docker:** Von Docker veröffentlichte Ports werden markiert, mit dem Hinweis, dass Regeln der
+  Eingangs-Kette (auch ufw) dafür nicht greifen, nur `DOCKER-USER`.
+- Das Token braucht für die Firewall des Proxmox-Hosts Sys.Audit (README).
+
+### Hinweis
+- `exposure_check.sh` hat sich geändert: Auf einem Proxmox-Host mit sudo-Regel
+  `/usr/local/sbin/vigilance-exposure` neu installieren (README, „Threat ranking“).
+
 ## 0.24.0 – 2026-12-01
 
 ### Neu
