@@ -20,6 +20,7 @@ from vigilance.cve.threat import LEVELS, debian_unimportant, extract_workaround,
 from vigilance.database import crud
 from vigilance.database.models import CVEEntry, DiscoveredTool, Inventory, VulnerabilityFinding
 from vigilance.discovery.exposure import package_exposure
+from vigilance.discovery.firewall import evaluate
 
 router = APIRouter()
 
@@ -30,11 +31,31 @@ SOURCE_LABEL = {"ghsa": "GitHub Advisory", "osv": "OSV", "nvd": "NVD", "debian":
                 "tailscale": "Tailscale"}
 
 
-def _exposure_of(check_json: Optional[str]) -> Optional[dict]:
+def _check_of(check_json: Optional[str]) -> dict:
     try:
-        return (json.loads(check_json) or {}).get("exposure") if check_json else None
+        return (json.loads(check_json) or {}) if check_json else {}
     except (TypeError, ValueError):
-        return None
+        return {}
+
+
+def address_scope(local: str) -> dict:
+    """Where a socket listens: 0.0.0.0:22 -> all IPv4 addresses, [::]:22 -> all (IPv6, usually IPv4 too)."""
+    addr, _, _port = local.rpartition(":")
+    iface = None
+    if "%" in addr:
+        addr, iface = addr.split("%", 1)
+    addr = addr.strip("[]")
+    if addr in ("0.0.0.0",):
+        text, kind = "alle IPv4-Adressen", "any"
+    elif addr in ("::", "*", ""):
+        text, kind = "alle Adressen" + (" (IPv6, meist auch IPv4)" if addr == "::" else ""), "any"
+    elif addr.startswith("127.") or addr == "::1" or addr.startswith("::ffff:127."):
+        text, kind = "nur lokal (" + addr + ")", "loopback"
+    else:
+        text, kind = "nur " + addr, "ip"
+    if iface:
+        text += f" über {iface}"
+    return {"address": addr or "*", "text": text, "kind": kind}
 
 
 def _iso(d) -> Optional[str]:
@@ -55,7 +76,8 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
 
     hosts = {i.id: i for i in (await db.execute(
         select(I).where(I.id.in_({r.inventory_id for r in rows} or {0})))).scalars()}
-    exposure = {hid: _exposure_of(h.removal_check) for hid, h in hosts.items()}
+    checks = {hid: _check_of(h.removal_check) for hid, h in hosts.items()}
+    exposure = {hid: c.get("exposure") for hid, c in checks.items()}
 
     groups: Dict[str, dict] = {}
     for r in rows:
@@ -82,7 +104,8 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
             o = g["occ"][okey] = {"host": {"id": r.inventory_id, "name": h.name if h else "?",
                                            "type": h.type if h else None, "vmid": h.vmid if h else None},
                                   "package": r.pkg, "version": r.version, "binaries": set(), "exposure": exp,
-                                  "fix": False, "fixed_version": None, "ports": []}
+                                  "fix": False, "fixed_version": None, "ports": [], "sockets": [],
+                                  "host_ip": h.ip_address if h else None}
         o["binaries"].add(r.tool_name)
         if EXPOSURE_ORDER[exp] < EXPOSURE_ORDER[o["exposure"]]:
             o["exposure"] = exp
@@ -90,10 +113,24 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
             o["fix"], o["fixed_version"] = True, r.fixed_version or o["fixed_version"]
         if exp in ("network", "local"):
             socks = ((exposure.get(r.inventory_id) or {}).get("listening") or {}).get(r.tool_name) or []
+            fw = checks.get(r.inventory_id, {}).get("firewall")
             for s in socks:
                 label = f"{s.get('proto')}/{s.get('port')} {s.get('process') or ''}".strip()
                 if label not in o["ports"]:
                     o["ports"].append(label)
+                proto = "udp" if str(s.get("proto", "")).startswith("udp") else "tcp"
+                key = (proto, s.get("local"))
+                hit = next((x for x in o["sockets"] if (x["proto"], x["local"]) == key), None)
+                if hit:
+                    if s.get("process") and s["process"] not in hit["processes"]:
+                        hit["processes"].append(s["process"])
+                    continue
+                scope = address_scope(s.get("local") or "")
+                o["sockets"].append({
+                    "proto": proto, "port": s.get("port"), "local": s.get("local"), "scope": scope,
+                    "processes": [s["process"]] if s.get("process") else [],
+                    "firewall": None if scope["kind"] == "loopback" else evaluate(fw, proto, str(s.get("port"))),
+                })
 
     kev, epss = await load_intel(db, {c for g in groups.values() for c in g["cves"]})
 
@@ -101,6 +138,11 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
     for g in groups.values():
         k = next((kev[c] for c in sorted(g["cves"]) if c in kev), None)
         e = max((epss[c] for c in g["cves"] if c in epss), key=lambda s: s.score, default=None)
+        for o in g["occ"].values():
+            # every network socket blocked by the Proxmox firewall: reachable only from the host itself
+            net = [x for x in o["sockets"] if x["scope"]["kind"] != "loopback"]
+            if o["exposure"] == "network" and net and all((x["firewall"] or {}).get("state") == "blocked" for x in net):
+                o["exposure"], o["shielded"] = "running", True
         occ = sorted(g["occ"].values(), key=lambda o: (EXPOSURE_ORDER[o["exposure"]], o["host"]["name"]))
         best = occ[0]["exposure"] if occ else "unknown"
         level, reasons = threat_level(kev=k is not None, epss=e.score if e else None,

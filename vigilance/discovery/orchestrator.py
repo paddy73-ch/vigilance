@@ -31,6 +31,7 @@ from vigilance.discovery import access, keyinstall
 from vigilance.discovery.osinfo import probe_os
 from vigilance.discovery.sshkey import ensure_ssh_key
 from vigilance.discovery.exposure import check_exposure
+from vigilance.discovery.firewall import read_firewall
 from vigilance.discovery.removal import (check_build_tools, check_kernels, check_removal, check_upgrades,
                                         dumps as dump_removal, obsolete_binaries, orphan_headers)
 
@@ -442,6 +443,11 @@ class DiscoveryOrchestrator:
                         check["exposure"] = await check_exposure(host, port, user, key_path, known_hosts)
                     except Exception as exc:
                         logger.warning("Exposure check on %s failed: %s", host, exc)
+                    if (check.get("exposure") or {}).get("listening"):
+                        try:  # what already protects the listening ports (Proxmox firewall, read-only)
+                            check["firewall"] = await read_firewall(node_name, inv_type, vmid)
+                        except Exception as exc:
+                            logger.warning("Firewall read for %s failed: %s", host, exc)
                 data["removal"] = check
                 if any(p.manager == "dpkg" for p in packages):
                     data["upgrades"] = await check_upgrades(host, port, user, key_path, known_hosts)

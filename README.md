@@ -343,6 +343,17 @@ After an update of Vigilance that changes `exposure_check.sh`, install it again 
 | Mittel | EPSS ≥ 1 % and loaded; high or critical and loaded |
 | Gering | everything else |
 
+For each listening port the page shows the address it listens on (all addresses, one IP, or only
+loopback) and what the **Proxmox firewall** already does about it (`vigilance/discovery/firewall.py`,
+read through the API): open to all, allowed only from certain sources (with the rule and its comment),
+blocked, or no firewall active. These are listed under "Schon umgesetzt"; ports without such a rule
+appear under "Was noch geht". Guest rules need only VM.Audit. The node's own rules and the datacenter
+switch need Sys.Audit; without it the node shows "Firewall nicht lesbar", and for guests the page notes
+that the datacenter switch could not be read. Rules are read top down, the first match decides; IP sets,
+aliases, security groups and unknown macros are shown but not resolved. Firewalls inside a guest
+(nftables, ufw) are not read. If every network port of a package is blocked, it counts as "geladen"
+instead of "lauscht im Netz".
+
 If Debian rates a vulnerability "unimportant", it counts as Gering; a KEV entry only drops one level.
 Workarounds come from the "Workarounds"/"Mitigation" section of an advisory (GitHub advisories); if there
 is none, the page says so instead of making one up.

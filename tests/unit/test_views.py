@@ -450,7 +450,11 @@ async def test_threats_ranking(client, any_engine):
         inv = await db.get(Inventory, client.hosts["adguard"].id)
         inv.removal_check = json.dumps({"exposure": {
             "supported": True, "root": True, "running": ["curl", "libglib2.0-0", "libcurl4t64"],
-            "listening": {"curl": [{"proto": "tcp", "port": "443", "local": "0.0.0.0:443", "process": "curl", "loopback": False}]}}})
+            "listening": {"curl": [{"proto": "tcp", "port": "443", "local": "0.0.0.0:443", "process": "curl", "loopback": False}]}},
+            "firewall": {"kind": "guest", "enable": True, "policy_in": "DROP", "nic_firewall": True,
+                         "cluster": {"readable": True, "enable": True},
+                         "rules": [{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "443",
+                                    "source": "192.168.192.101", "enable": 1, "comment": "nur via Zoraxy"}]}})
         c3 = (await db.execute(select(CVEEntry).where(CVEEntry.cve_id == "DEBIAN-CVE-2026-3001"))).scalar_one()
         c3.description = "Overflow.\n\n### Workarounds\nDisable the feature in the config.\n\n### References\n- x"
         await db.commit()
@@ -464,6 +468,9 @@ async def test_threats_ranking(client, any_engine):
     occ = {o["host"]["name"]: o for o in acute["occurrences"]}
     assert occ["adguard"]["exposure"] == "network" and occ["adguard"]["ports"] == ["tcp/443 curl"]
     assert occ["dev"]["exposure"] == "unknown"  # no exposure check stored for dev
+    sock = occ["adguard"]["sockets"][0]
+    assert sock["scope"]["text"] == "alle IPv4-Adressen" and sock["firewall"]["state"] == "restricted"
+    assert sock["firewall"]["allowed"][0]["source"] == "192.168.192.101"
     assert by["CVE-2024-52533"]["level"] == "high" and by["CVE-2024-52533"]["epss"]["score"] == 0.2
     assert by["CVE-2026-3001"]["level"] == "medium"
     assert by["CVE-2026-3001"]["workaround"] == {"text": "Disable the feature in the config.", "source": "OSV"}

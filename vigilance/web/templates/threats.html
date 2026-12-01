@@ -50,7 +50,19 @@
                 <tr>
                   <td data-label="Host"><a :href="'/hosts/' + o.host.id" x-text="o.host.name"></a> <span class="faint" x-text="V.hostLabel(o.host)"></span></td>
                   <td data-label="Paket"><span class="pkg" x-text="o.package"></span> <span class="faint" x-text="o.version"></span></td>
-                  <td data-label="Im Einsatz"><span class="exp" :class="'exp-' + o.exposure" x-text="expText(o)" :title="expTitle(o)"></span></td>
+                  <td data-label="Im Einsatz">
+                    <span class="exp" :class="'exp-' + o.exposure" x-text="expText(o)" :title="expTitle(o)"></span>
+                    <ul class="sockets" x-show="o.sockets && o.sockets.length">
+                      <template x-for="k in o.sockets" :key="k.proto + k.local">
+                        <li>
+                          <span class="pkg" x-text="k.proto + '/' + k.port"></span>
+                          <span x-text="k.scope.text + hostIp(o, k)"></span>
+                          <span class="faint" x-text="k.processes.join(', ')"></span>
+                          <span class="fw" :class="'fw-' + (k.firewall ? k.firewall.state : 'local')" x-text="fwText(k)" :title="fwTitle(k)"></span>
+                        </li>
+                      </template>
+                    </ul>
+                  </td>
                   <td data-label="Update" x-text="o.fix ? (o.fixed_version || 'ja') : 'noch keiner'" :class="{ faint: !o.fix }"></td>
                 </tr>
               </template>
@@ -72,6 +84,13 @@
             <template x-if="t.kev && t.kev.required_action">
               <details class="faint"><summary>Vorgabe von CISA (für US-Behörden)</summary><p x-text="t.kev.required_action"></p></details>
             </template>
+            <template x-if="done(t).length">
+              <div>
+                <h4>Schon umgesetzt</h4>
+                <ul class="threat-steps"><template x-for="d in done(t)" :key="d"><li x-text="d"></li></template></ul>
+              </div>
+            </template>
+            <h4 x-show="steps(t).length">Was noch geht</h4>
             <ul class="threat-steps">
               <template x-for="s in steps(t)" :key="s"><li x-text="s"></li></template>
             </ul>
