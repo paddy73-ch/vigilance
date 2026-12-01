@@ -89,7 +89,8 @@ sichtbar, solange eine davon eingeschaltet ist.
   Interpreter (z. B. `python3.13`), nicht über die einzelnen Module.
 - Prozesse in Docker-Containern werden nicht zugeordnet; Befunde aus Docker-Images stehen als „unbekannt“.
 - Ohne root (z. B. der Proxmox-Host, gescannt als `vigilance-scan`) sieht der Scan fremde Prozesse nicht;
-  diese Hosts stehen als „unbekannt“.
+  diese Hosts stehen als „unbekannt“, ausser die sudo-Regel für `/usr/local/sbin/vigilance-exposure` ist
+  eingerichtet (README, „Threat ranking“).
 - **Workarounds** zeigt Vigilance nur, wenn eine Meldung einen Abschnitt dafür hat (meist GitHub
   Advisories). Debian-Meldungen haben keinen. Die übrigen Hinweise (Update, Port sperren, unbenutztes Paket
   entfernen) leitet die Seite aus den Befunden ab.

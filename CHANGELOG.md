@@ -5,6 +5,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Neu
+- **Einsatzprüfung auf dem Proxmox-Host:** Das Prüfskript liegt jetzt als Datei
+  `vigilance/discovery/exposure_check.sh` vor. Ist es auf dem Host als `/usr/local/sbin/vigilance-exposure`
+  installiert und per sudo (ohne Argumente) erlaubt, nutzt der Scan als `vigilance-scan` diese Kopie mit
+  root-Rechten; sonst bleibt der Host „unbekannt“. Anleitung im README.
+
 ## 0.23.0 – 2026-12-01
 
 ### Neu
