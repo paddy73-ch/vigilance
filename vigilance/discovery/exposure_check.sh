@@ -31,3 +31,34 @@ for d in /proc/[0-9]*; do same "${d#/proc/}" || continue; readlink "$d/exe"; pat
   | tr '\n' '\0' | xargs -0 -r dpkg-query -S 2>/dev/null | grep -v '^diversion ' | sed 's/^/@o /'
 # firewall inside the host (nftables, also iptables-nft and ufw); one JSON line
 if command -v nft >/dev/null 2>&1; then printf '@nft '; nft -j list ruleset 2>/dev/null | tr -d '\n'; echo; fi
+# Zoraxy reverse proxy: routes and access rules only (never credentials), one JSON line
+ZD=$(docker inspect zoraxy --format '{{range .Mounts}}{{if eq .Destination "/opt/zoraxy/config"}}{{.Source}}{{end}}{{end}}' 2>/dev/null)
+for d in $ZD /opt/zoraxy/config; do
+  [ -d "$d/conf/proxy" ] && command -v python3 >/dev/null 2>&1 || continue
+  python3 - "$d" <<'ZORAXY_PY'
+import glob, json, os, sys
+d = sys.argv[1]
+routes, filters = [], {}
+for f in sorted(glob.glob(os.path.join(d, "conf/proxy/*.config"))):
+    try:
+        c = json.load(open(f))
+    except Exception:
+        continue
+    a = c.get("AuthenticationProvider") or {}
+    routes.append({"domain": c.get("RootOrMatchingDomain"), "aliases": c.get("MatchingDomainAlias") or [],
+                   "disabled": bool(c.get("Disabled")), "filter": c.get("AccessFilterUUID") or "default",
+                   "origins": [o.get("OriginIpOrDomain") for o in c.get("ActiveOrigins") or []],
+                   "auth": a.get("AuthMethod", 0), "vdirs": len(c.get("VirtualDirectories") or [])})
+for f in glob.glob(os.path.join(d, "conf/access/*.json")):
+    try:
+        c = json.load(open(f))
+    except Exception:
+        continue
+    filters[c.get("ID")] = {"name": c.get("Name"), "wl": bool(c.get("WhitelistEnabled")),
+                            "wl_cc": sorted(c.get("WhiteListCountryCode") or {}), "wl_ip": sorted(c.get("WhiteListIP") or {}),
+                            "bl": bool(c.get("BlacklistEnabled")), "bl_cc": sorted(c.get("BlackListContryCode") or {}),
+                            "bl_ip": sorted(c.get("BlackListIP") or {})}
+print("@zoraxy " + json.dumps({"routes": routes, "filters": filters}))
+ZORAXY_PY
+  break
+done

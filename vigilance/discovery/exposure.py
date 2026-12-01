@@ -56,6 +56,7 @@ def parse_exposure(output: str) -> Optional[dict]:
         return None
     uid, owners, listen, netpaths = None, {}, [], defaultdict(set)
     guestfw = None
+    zoraxy = None
     for line in output.splitlines():
         if line.startswith("@uid "):
             uid = line[5:].strip()
@@ -77,6 +78,11 @@ def parse_exposure(output: str) -> Optional[dict]:
                 guestfw = reduce_ruleset(json.loads(line[5:]))
             except ValueError:
                 guestfw = None
+        elif line.startswith("@zoraxy "):
+            try:
+                zoraxy = json.loads(line[8:])
+            except ValueError:
+                zoraxy = None
         elif line.startswith("@o "):
             pkgs, sep, path = line[3:].partition(": /")
             if not sep:
@@ -94,7 +100,7 @@ def parse_exposure(output: str) -> Optional[dict]:
             if entry not in listening[pkg]:
                 listening[pkg].append(entry)
     return {"supported": True, "root": uid == "0", "running": running,
-            "listening": {k: v for k, v in sorted(listening.items())}, "guestfw": guestfw}
+            "listening": {k: v for k, v in sorted(listening.items())}, "guestfw": guestfw, "zoraxy": zoraxy}
 
 
 def package_exposure(exposure: Optional[dict], package: str) -> str:
