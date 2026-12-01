@@ -173,11 +173,14 @@ def _probe_sync(node_name: str, target: str, ports: List[str]) -> dict:
     cfg = _node_cfg(node_name)
     if not cfg or not cfg.ssh_host or not ports:
         return {}
-    client = get_ssh_pool().get_client(cfg.ssh_host, cfg.ssh_port, cfg.ssh_user, cfg.ssh_key_path or DEFAULT_KEY_PATH,
+    # same login as the scan uses for the node (vigilance-scan), not ssh_user
+    client = get_ssh_pool().get_client(cfg.ssh_host, cfg.ssh_port or 22, cfg.host_user, cfg.ssh_key_path or DEFAULT_KEY_PATH,
                                        cfg.ssh_known_hosts or DEFAULT_KNOWN_HOSTS, 30)
     script = "; ".join(f"timeout 3 bash -c '</dev/tcp/{target}/{p}' 2>/dev/null && echo {p}=ok || echo {p}=fail"
                        for p in ports)
     res = client.run_command(script, timeout=30)
+    if not res.stdout and res.stderr:
+        raise RuntimeError(res.stderr)
     out = {}
     for line in (res.stdout or "").splitlines():
         if "=" in line:
@@ -242,8 +245,18 @@ async def apply(db: AsyncSession, body: dict, user: Optional[str]) -> FirewallCh
     if lost:
         await revert(db, change, reason=f"Port {', '.join(lost)} danach nicht mehr erreichbar, sofort zurückgenommen")
         return change
-    change.message = ("Geprüft vom Proxmox-Host: " + ", ".join(f"tcp/{p} erreichbar" for p in check_ports)) \
-        if check_ports else "Keine Prüfung möglich (kein Port für den Proxmox-Host freigegeben)"
+    if not check_ports:
+        change.message = "Keine Prüfung möglich (kein Port für den Proxmox-Host freigegeben)"
+    else:
+        parts = []
+        for p in check_ports:
+            if before_probe.get(p) == "ok" and after_probe.get(p) == "ok":
+                parts.append(f"tcp/{p} erreichbar")
+            elif before_probe.get(p) != "ok" and p in before_probe:
+                parts.append(f"tcp/{p} war schon vorher nicht erreichbar")
+            else:
+                parts.append(f"tcp/{p} nicht geprüft (Prüfung fehlgeschlagen)")
+        change.message = "Vom Proxmox-Host: " + ", ".join(parts)
     await db.flush()
     return change
 
