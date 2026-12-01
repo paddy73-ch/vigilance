@@ -79,7 +79,7 @@ cp .env.example .env
 On the Proxmox host as root:
 
 ```bash
-pveum role add VigilanceRole -privs "VM.Audit,VM.GuestAgent.Audit,VM.Snapshot"
+pveum role add VigilanceRole -privs "VM.Audit,VM.GuestAgent.Audit,VM.Snapshot,Sys.Audit"
 pveum user add vigilance@pam
 pveum acl modify / -role VigilanceRole -user vigilance@pam
 pveum user token add vigilance@pam vigilance --privsep 1
@@ -96,6 +96,8 @@ Put the token ID (`vigilance@pam!vigilance`) and the secret into `.env`. What th
   `vigilance-JJJJMMTT-HHMMSS` per guest, deletes its older ones and never touches others; it cannot roll
   back. Without the right the snapshot fails and the host is left unchanged, unless the switch is off.
   Containers with mount points on storage without snapshot support cannot be snapshotted.
+- `Sys.Audit`: read the firewall of the Proxmox host and the datacenter switch for the threat page
+  (guest firewalls need only `VM.Audit`). Optional; without it the node's firewall shows "nicht lesbar".
 
 ### 3. Start
 
@@ -350,8 +352,13 @@ blocked, or no firewall active. These are listed under "Schon umgesetzt"; ports 
 appear under "Was noch geht". Guest rules need only VM.Audit. The node's own rules and the datacenter
 switch need Sys.Audit; without it the node shows "Firewall nicht lesbar", and for guests the page notes
 that the datacenter switch could not be read. Rules are read top down, the first match decides; IP sets,
-aliases, security groups and unknown macros are shown but not resolved. Firewalls inside a guest
-(nftables, ufw) are not read. If every network port of a package is blocked, it counts as "geladen"
+aliases, security groups and unknown macros are shown but not resolved. The firewall inside each
+host is read too (`nft -j list ruleset` in the exposure check, `vigilance/discovery/guestfw.py`; iptables-nft
+and ufw write nftables rules as well): base chains on the input hook and Docker's `DOCKER-USER` chain.
+A connection must pass both layers, so the stricter one counts; the tooltip shows each. Ports Docker
+publishes (DNAT, `docker-proxy`) are marked: rules in the input chain, ufw included, do not apply to them,
+only `DOCKER-USER`. Only simple rules (protocol, port, source, `lo`, connection state, accept/drop/reject)
+are understood; others are listed as not evaluated. Hosts with only iptables-legacy are not read. If every network port of a package is blocked, it counts as "geladen"
 instead of "lauscht im Netz".
 
 If Debian rates a vulnerability "unimportant", it counts as Gering; a KEV entry only drops one level.

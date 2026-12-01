@@ -21,6 +21,7 @@ from vigilance.database import crud
 from vigilance.database.models import CVEEntry, DiscoveredTool, Inventory, VulnerabilityFinding
 from vigilance.discovery.exposure import package_exposure
 from vigilance.discovery.firewall import evaluate
+from vigilance.discovery.guestfw import evaluate_guest
 
 router = APIRouter()
 
@@ -60,6 +61,24 @@ def address_scope(local: str) -> dict:
 
 def _iso(d) -> Optional[str]:
     return d.isoformat() if d else None
+
+
+STATE_RANK = {"blocked": 0, "restricted": 1, "open": 2, "none": 3, "unknown": 4}
+
+
+def combine(pve_fw: dict, guest_fw: dict) -> dict:
+    """Effective result of the Proxmox firewall (in front of the host) and the one inside it: a connection
+    must pass both, so the stricter one counts. 'unknown' only if neither restricts the port."""
+    layers = [("Proxmox", pve_fw), ("im Host", guest_fw)]
+    restricting = [(n, f) for n, f in layers if f and f["state"] in ("blocked", "restricted")]
+    if restricting:
+        name, best = min(restricting, key=lambda x: STATE_RANK[x[1]["state"]])
+        allowed = best["allowed"] if best["state"] == "restricted" else []
+        return {"state": best["state"], "allowed": allowed, "by": [n for n, _ in restricting],
+                "notes": [x for _, f in layers if f for x in f["notes"]]}
+    states = [f["state"] for _, f in layers if f]
+    state = "open" if "open" in states else ("unknown" if "unknown" in states else "none")
+    return {"state": state, "allowed": [], "by": [], "notes": [x for _, f in layers if f for x in f["notes"]]}
 
 
 @router.get("/threats")
@@ -126,10 +145,17 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
                         hit["processes"].append(s["process"])
                     continue
                 scope = address_scope(s.get("local") or "")
+                gfw = (exposure.get(r.inventory_id) or {}).get("guestfw")
+                port_s = str(s.get("port"))
+                docker_port = s.get("process") == "docker-proxy" or f"{proto}/{port_s}" in ((gfw or {}).get("docker_published") or [])
+                local_only = scope["kind"] == "loopback"
+                pve_fw = None if local_only else evaluate(fw, proto, port_s)
+                guest_fw = None if local_only else evaluate_guest(gfw, proto, port_s, docker_port)
                 o["sockets"].append({
                     "proto": proto, "port": s.get("port"), "local": s.get("local"), "scope": scope,
-                    "processes": [s["process"]] if s.get("process") else [],
-                    "firewall": None if scope["kind"] == "loopback" else evaluate(fw, proto, str(s.get("port"))),
+                    "processes": [s["process"]] if s.get("process") else [], "docker": docker_port,
+                    "firewall": None if local_only else combine(pve_fw, guest_fw),
+                    "pve_firewall": pve_fw, "guest_firewall": guest_fw,
                 })
 
     kev, epss = await load_intel(db, {c for g in groups.values() for c in g["cves"]})

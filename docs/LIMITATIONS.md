@@ -89,8 +89,10 @@ sichtbar, solange eine davon eingeschaltet ist.
   Interpreter (z. B. `python3.13`), nicht über die einzelnen Module.
 - **Firewall:** Ausgewertet wird nur die Proxmox-Firewall (Regeln von oben nach unten, erste passende
   gilt). IP-Sets, Aliase, Sicherheitsgruppen und unbekannte Makros werden angezeigt, aber nicht aufgelöst;
-  Firewalls im Gast (nftables, ufw), im Router oder in Docker werden nicht gelesen. Für den Proxmox-Host
-  und den Datacenter-Schalter braucht das Token Sys.Audit.
+  Die Firewall im Host liest Vigilance aus nftables (auch iptables-nft und ufw), aber nur einfache Regeln
+  (Protokoll, Port, Quelle, Verbindungsstatus, accept/drop/reject); Sprünge in eigene Ketten, benannte
+  Sets u. ä. stehen als „nicht ausgewertet“. Reines iptables-legacy und die Firewall im Router werden
+  nicht gelesen. Für den Proxmox-Host und den Datacenter-Schalter braucht das Token Sys.Audit.
 - Prozesse in Docker-Containern werden nicht zugeordnet; Befunde aus Docker-Images stehen als „unbekannt“.
 - Ohne root (z. B. der Proxmox-Host, gescannt als `vigilance-scan`) sieht der Scan fremde Prozesse nicht;
   diese Hosts stehen als „unbekannt“, ausser die sudo-Regel für `/usr/local/sbin/vigilance-exposure` ist
