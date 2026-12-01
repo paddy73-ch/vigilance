@@ -476,6 +476,7 @@ async def test_threats_ranking(client, any_engine):
     assert by["CVE-2026-3001"]["workaround"] == {"text": "Disable the feature in the config.", "source": "OSV"}
     assert by["CVE-2026-2001"]["workaround"] is None
     assert d["exposure"] == {"hosts": 2, "checked": 1, "partial": []}
+    assert d["fw_sources"] == ["192.168.192.101"]
 
 
 @pytest.mark.asyncio

@@ -97,6 +97,11 @@ sichtbar, solange eine davon eingeschaltet ist.
   stimmen. Von Zoraxy werden Routen, Ziele und Zugriffsregeln gelesen, nicht aber virtuelle Verzeichnisse,
   Weiterleitungen auf andere Proxys oder IPv6 ohne Weiterleitung. Ziele mit Docker-Namen (z. B.
   `authelia:9091`) zeigen auf den Zoraxy-Host, ohne Port. Länderlisten schränken ein, schützen aber nicht.
+- **Einschränken:** Vigilance schreibt nur Regeln in die Proxmox-Firewall von Gästen, nie in die des Hosts
+  oder des Datacenters. Die Prüfung danach läuft vom Proxmox-Host aus und nur für Ports, die der Host
+  weiter erreichen darf; eine Regel „nur Zoraxy“ kann Vigilance nicht selbst prüfen. Die Probezeit von
+  5 Minuten hängt am Scheduler von Vigilance: Ist Vigilance in dieser Zeit gestoppt, wird nach dem Start
+  zurückgenommen.
 - Prozesse in Docker-Containern werden nicht zugeordnet; Befunde aus Docker-Images stehen als „unbekannt“.
 - Ohne root (z. B. der Proxmox-Host, gescannt als `vigilance-scan`) sieht der Scan fremde Prozesse nicht;
   diese Hosts stehen als „unbekannt“, ausser die sudo-Regel für `/usr/local/sbin/vigilance-exposure` ist

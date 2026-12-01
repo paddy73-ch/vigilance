@@ -5,6 +5,21 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.27.0 – 2026-12-01
+
+### Neu
+- **Port einschränken:** Auf der Bedrohungsseite gibt es bei Ports von Gästen ohne Einschränkung den Knopf
+  „Einschränken…“. Vigilance setzt in der Proxmox-Firewall des Gasts Regeln nur für diesen Port (erlaubte
+  Quellen, sonst gesperrt), mit Vorschau, Prüfung vom Proxmox-Host und 5 Minuten Probezeit: ohne
+  „Behalten“ wird automatisch zurückgenommen. „Rückgängig“ entfernt nur die eigenen Regeln.
+- Ist die Firewall des Gasts aus, schaltet Vigilance sie mit Eingang ACCEPT ein; andere Ports ändern sich nicht.
+
+### Datenbank
+- Migration `010_firewall_changes`.
+
+### Rechte
+- Der Proxmox-Token braucht dafür `VM.Config.Network`.
+
 ## 0.26.0 – 2026-12-01
 
 ### Neu

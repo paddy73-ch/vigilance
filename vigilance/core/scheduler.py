@@ -146,7 +146,26 @@ def init_scheduler() -> AsyncIOScheduler:
     )
 
     _add_digest_job(scheduler)
+    scheduler.add_job(
+        run_firewall_watchdog,
+        IntervalTrigger(minutes=1),
+        id="firewall_watchdog",
+        name="Firewall-Änderungen ohne Bestätigung zurücknehmen",
+        misfire_grace_time=60,
+        coalesce=True,
+        max_instances=1,
+    )
     return scheduler
+
+
+async def run_firewall_watchdog():
+    from vigilance.actions.firewall_apply import watchdog
+    try:
+        async with async_session_maker() as db:
+            if await watchdog(db):
+                await db.commit()
+    except Exception as exc:
+        logger.error("Firewall watchdog failed: %s", exc)
 
 
 def _add_digest_job(sched):

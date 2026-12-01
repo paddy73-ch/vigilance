@@ -277,3 +277,24 @@ class EpssScore(Base):
     score: Mapped[float] = mapped_column(nullable=False)
     percentile: Mapped[float] = mapped_column(nullable=False)
     score_date: Mapped[Optional[date]] = mapped_column(Date)
+
+
+class FirewallChange(Base):
+    """A change Vigilance made to a guest's Proxmox firewall, with what is needed to undo it."""
+    __tablename__ = "firewall_changes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    inventory_id: Mapped[Optional[int]] = mapped_column(ForeignKey("inventories.id", ondelete="SET NULL"))
+    host_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    node: Mapped[str] = mapped_column(String(64), nullable=False)
+    guest_type: Mapped[str] = mapped_column(String(8), nullable=False)  # lxc | qemu
+    vmid: Mapped[int] = mapped_column(Integer, nullable=False)
+    # pending (waiting for "Behalten") | confirmed | reverted | failed
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    plan: Mapped[str] = mapped_column(Text, nullable=False)  # JSON: what was requested
+    before: Mapped[Optional[str]] = mapped_column(Text)  # JSON: options, net config, rules before
+    message: Mapped[Optional[str]] = mapped_column(Text)
+    created_by: Mapped[Optional[str]] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    deadline_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime)

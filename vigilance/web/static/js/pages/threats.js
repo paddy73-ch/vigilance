@@ -14,7 +14,82 @@ document.addEventListener("alpine:init", () => {
       if (t.title && t.title !== t.key) return t.title;
       return t.kev && t.kev.name ? t.kev.name : "";
     },
-    async init() { await this.load(); },
+    pending: [], now: Date.now(),
+    fw: { host: null, proto: "", port: "", options: [], sources: [], custom: "", preview: null, busy: false },
+    async init() {
+      await this.load();
+      await this.loadPending();
+      setInterval(() => { this.now = Date.now(); }, 1000);
+      setInterval(() => { if (this.pending.length) this.loadPending(); }, 15000);
+    },
+    async loadPending() {
+      try { this.pending = (await V.api("/api/firewall/changes")).changes.filter((c) => c.status === "pending"); }
+      catch (e) { this.pending = []; }
+    },
+    countdown(c) {
+      const s = Math.max(0, Math.round((new Date(c.deadline_at) - this.now) / 1000));
+      return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " Minuten";
+    },
+    canRestrict(o, k) {
+      return ["lxc", "qemu"].includes(o.host.type) && k.firewall && ["open", "none", "unknown"].includes(k.firewall.state)
+        && !this.pending.some((c) => c.inventory_id === o.host.id);
+    },
+    openRestrict(o, k) {
+      const opts = [];
+      const add = (value, label) => { if (value && !opts.some((x) => x.value === value)) opts.push({ value, label }); };
+      const viaZoraxy = (k.internet || []).some((e) => e.via === "Zoraxy");
+      if (this.data.zoraxy_ip) add(this.data.zoraxy_ip, "Zoraxy (" + this.data.zoraxy_ip + ")" + (viaZoraxy ? ", Route vorhanden" : ""));
+      if (o.host_ip) add(o.host_ip.split(".").slice(0, 3).join(".") + ".0/24", "LAN (" + o.host_ip.split(".").slice(0, 3).join(".") + ".0/24)");
+      for (const src of this.data.fw_sources || []) add(src, src + " (aus bestehenden Regeln)");
+      this.fw = { host: o.host, ip: o.host_ip, proto: k.proto, port: String(k.port), options: opts,
+        sources: viaZoraxy && this.data.zoraxy_ip ? [this.data.zoraxy_ip] : [], custom: "", preview: null, busy: false,
+        note: viaZoraxy ? "nur via Zoraxy" : "", viaInternet: (k.internet || []).some((e) => e.internet && e.via === "Zoraxy") };
+    },
+    chosenSources() { return [...this.fw.sources, ...(this.fw.custom ? [this.fw.custom] : [])]; },
+    body() {
+      return { inventory_id: this.fw.host.id, allow: [{ proto: this.fw.proto, port: this.fw.port, sources: this.chosenSources(), note: this.fw.note }] };
+    },
+    async previewRestrict() {
+      this.fw.busy = true;
+      try {
+        this.fw.preview = await V.api("/api/firewall/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.body()) });
+      } catch (e) { V.toast(e.message, true); }
+      this.fw.busy = false;
+    },
+    probeText() {
+      const p = this.fw.preview;
+      if (!p || !p.probe_from) return "";
+      const covered = this.chosenSources().some((src) => {
+        const [net, len] = src.split("/");
+        if (!len) return src === p.probe_from;
+        const n = net.split(".").map(Number), a = p.probe_from.split(".").map(Number), bits = Number(len);
+        const toInt = (x) => ((x[0] << 24) >>> 0) + (x[1] << 16) + (x[2] << 8) + x[3];
+        const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+        return (toInt(n) & mask) === (toInt(a) & mask);
+      });
+      return covered ? "Danach prüft Vigilance vom Proxmox-Host (" + p.probe_from + "), ob der Port noch antwortet; wenn nicht, nimmt es die Änderung sofort zurück."
+        : "Der Proxmox-Host (" + p.probe_from + ") ist nicht unter den Quellen; die Erreichbarkeit kann Vigilance danach nicht selbst prüfen. Prüf sie in den 5 Minuten selbst.";
+    },
+    async applyRestrict() {
+      this.fw.busy = true;
+      try {
+        const c = await V.api("/api/firewall/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.body()) });
+        V.toast(c.status === "pending" ? "Regel aktiv, bitte innert 5 Minuten bestätigen" : c.message, c.status !== "pending");
+        this.fw.host = null;
+        await this.loadPending();
+      } catch (e) { V.toast(e.message, true); }
+      this.fw.busy = false;
+    },
+    async confirmChange(c) {
+      try { await V.api("/api/firewall/changes/" + c.id + "/confirm", { method: "POST" }); V.toast("Behalten. Gilt ab dem nächsten Scan auch hier."); }
+      catch (e) { V.toast(e.message, true); }
+      await this.loadPending();
+    },
+    async revertChange(c) {
+      try { await V.api("/api/firewall/changes/" + c.id + "/revert", { method: "POST" }); V.toast("Zurückgenommen"); }
+      catch (e) { V.toast(e.message, true); }
+      await this.loadPending();
+    },
     async load() {
       try {
         this.data = await V.api("/api/threats" + (this.shown.low ? "?include_low=true" : ""));
