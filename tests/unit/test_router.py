@@ -55,5 +55,7 @@ def test_version_matching():
     assert affected(v, {"criteria": "cpe:2.3:o:asus:rt-ax88u_firmware:*:*:*:*:*:*:*:*", "versionEndExcluding": "3.0.0.4.388.24400"}) is True
     assert affected(v, {"criteria": "cpe:2.3:o:asus:rt-ax88u_firmware:3.0.0.4.386.46061:*:*:*:*:*:*:*"}) is False
     assert affected(v, {"criteria": "cpe:2.3:o:asus:rt-ax88u_firmware:*:*:*:*:*:*:*:*"}) is None
+    beta = {"criteria": "cpe:2.3:o:asus:rt-ax88u_firmware:*:*:*:*:*:*:*:*", "versionEndExcluding": "9.0.0.4.386.41994"}
+    assert affected(v, beta) is False  # other firmware line (beta), not "every older version"
     assert firmware_version({"firmver": "3.0.0.4", "buildno": "388", "extendno": ""}) == "3.0.0.4.388"
     assert parse("@nonvram\n") == {"supported": False}

@@ -21,7 +21,7 @@
         <div x-show="s.exposed.length">
           <h4>Dienste des Routers, die aus dem Internet erreichbar sind</h4>
           <p class="faint">Die Firewall des Routers ist aus; diese Dienste lauschen auf allen Adressen oder der öffentlichen Adresse.</p>
-          <ul class="router-svc"><template x-for="x in s.exposed" :key="x.proto + x.local"><li><span class="pkg" x-text="x.proto.replace('6', '') + '/' + x.port"></span> <span x-text="x.process"></span> <span class="faint" x-text="x.address === '0.0.0.0' || x.address === '::' || x.address === ':::' ? 'alle Adressen' : 'öffentliche Adresse'"></span></li></template></ul>
+          <ul class="router-svc"><template x-for="x in s.exposed" :key="x.proto + x.local"><li><span class="pkg" x-text="x.proto.replace('6', '') + '/' + x.port"></span> <span x-text="svcName(x)"></span> <span class="faint" x-text="x.address === '0.0.0.0' || x.address === '::' || x.address === ':::' ? 'alle Adressen' : 'öffentliche Adresse'"></span></li></template></ul>
         </div>
         <div>
           <h4>Lücken der Firmware (NVD)</h4>

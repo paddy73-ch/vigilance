@@ -109,6 +109,12 @@ def affected(version: str, match: dict) -> Optional[bool]:
     hi_ex, hi_in = match.get("versionEndExcluding"), match.get("versionEndIncluding")
     if not any((lo_in, lo_ex, hi_ex, hi_in)):
         return None
+    # ASUS runs parallel lines (3.0.0.4.x release, 9.0.0.4.x beta); NVD lists a bound per line without a
+    # start, so "< 9.0.0.4.386" would wrongly match every 3.0.0.4 release. Only compare within one line.
+    line = v[:4]
+    bounds = [b for b in (lo_in, lo_ex, hi_ex, hi_in) if b]
+    if any(_vt(b)[:4] != line for b in bounds):
+        return False
     if lo_in and v < _vt(lo_in):
         return False
     if lo_ex and v <= _vt(lo_ex):

@@ -386,6 +386,16 @@ the change's marker and restores the options and the network card. The node and 
 are never changed. Needs `VM.Config.Network` for the token (this right also allows changing the guests'
 other network settings).
 
+**The router.** Under Verwaltung → Einstellungen → Router, Vigilance can read an Asuswrt router over SSH
+after each scan (`vigilance/discovery/router.py`): model and firmware, whether the router's firewall is on,
+the port forwards and UPnP mappings, SSH and web access, and which of the router's own services listen on
+all or the public address (with the firewall off, those are reachable from the internet). Firmware
+vulnerabilities come from NVD by CPE (`cpe:2.3:o:asus:<model>_firmware`), compared only within the same
+firmware line (ASUS's 9.0.0.4 beta bounds are ignored for 3.0.0.4 releases), and marked if in CISA KEV.
+NVD maps only part of ASUS's advisories to models, so an empty list is no all-clear. Vigilance's public
+key must be in the router's authorized keys; Asuswrt has no read-only account, so that key gives full
+admin access to the router. The result shows on the Hosts and Bedrohung pages.
+
 If Debian rates a vulnerability "unimportant", it counts as Gering; a KEV entry only drops one level.
 Workarounds come from the "Workarounds"/"Mitigation" section of an advisory (GitHub advisories); if there
 is none, the page says so instead of making one up.
