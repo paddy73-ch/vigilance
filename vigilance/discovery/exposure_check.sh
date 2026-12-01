@@ -29,3 +29,5 @@ for d in /proc/[0-9]*; do same "${d#/proc/}" || continue; readlink "$d/exe"; pat
   | sed 's/ (deleted)$//' | sort -u \
   | while read -r f; do echo "$f"; case "$f" in /usr/*) echo "${f#/usr}";; esac; done \
   | tr '\n' '\0' | xargs -0 -r dpkg-query -S 2>/dev/null | grep -v '^diversion ' | sed 's/^/@o /'
+# firewall inside the host (nftables, also iptables-nft and ufw); one JSON line
+if command -v nft >/dev/null 2>&1; then printf '@nft '; nft -j list ruleset 2>/dev/null | tr -d '\n'; echo; fi

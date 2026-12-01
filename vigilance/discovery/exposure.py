@@ -16,11 +16,13 @@ allows it; otherwise the result is marked partial and the threat page says "unbe
 """
 
 import logging
+import json
 import re
 from pathlib import Path
 from collections import defaultdict
 from typing import Dict, List, Optional
 
+from vigilance.discovery.guestfw import reduce_ruleset
 from vigilance.discovery.ssh import get_ssh_pool
 
 logger = logging.getLogger(__name__)
@@ -53,6 +55,7 @@ def parse_exposure(output: str) -> Optional[dict]:
     if not output or "@uid" not in output:
         return None
     uid, owners, listen, netpaths = None, {}, [], defaultdict(set)
+    guestfw = None
     for line in output.splitlines():
         if line.startswith("@uid "):
             uid = line[5:].strip()
@@ -69,6 +72,11 @@ def parse_exposure(output: str) -> Optional[dict]:
             parts = line.split(" ", 2)
             if len(parts) == 3:
                 netpaths[parts[1]].add(_norm(parts[2]))
+        elif line.startswith("@nft "):
+            try:
+                guestfw = reduce_ruleset(json.loads(line[5:]))
+            except ValueError:
+                guestfw = None
         elif line.startswith("@o "):
             pkgs, sep, path = line[3:].partition(": /")
             if not sep:
@@ -86,7 +94,7 @@ def parse_exposure(output: str) -> Optional[dict]:
             if entry not in listening[pkg]:
                 listening[pkg].append(entry)
     return {"supported": True, "root": uid == "0", "running": running,
-            "listening": {k: v for k, v in sorted(listening.items())}}
+            "listening": {k: v for k, v in sorted(listening.items())}, "guestfw": guestfw}
 
 
 def package_exposure(exposure: Optional[dict], package: str) -> str:

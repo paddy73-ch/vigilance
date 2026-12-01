@@ -58,6 +58,7 @@
                           <span class="pkg" x-text="k.proto + '/' + k.port"></span>
                           <span x-text="k.scope.text + hostIp(o, k)"></span>
                           <span class="faint" x-text="k.processes.join(', ')"></span>
+                          <span class="tag" x-show="k.docker">Docker</span>
                           <span class="fw" :class="'fw-' + (k.firewall ? k.firewall.state : 'local')" x-text="fwText(k)" :title="fwTitle(k)"></span>
                         </li>
                       </template>

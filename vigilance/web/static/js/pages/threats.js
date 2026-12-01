@@ -89,16 +89,27 @@ document.addEventListener("alpine:init", () => {
     fwText(k) {
       const f = k.firewall;
       if (!f) return "";
-      if (f.state === "restricted") return "Firewall: nur von " + f.allowed.map((a) => a.source).join(", ");
+      const by = f.by && f.by.length ? " (" + f.by.join(" + ") + ")" : "";
+      if (f.state === "restricted") return "Firewall" + by + ": nur von " + f.allowed.map((a) => a.source).join(", ");
       return {
-        open: "Firewall: offen für alle", blocked: "Firewall: gesperrt", none: "keine Firewall aktiv",
+        open: "Firewall: offen für alle", blocked: "Firewall" + by + ": gesperrt", none: "keine Firewall aktiv",
         unknown: "Firewall: unbekannt",
       }[f.state] || "";
     },
+    layerText(name, f) {
+      if (!f) return name + ": –";
+      const t = { open: "offen für alle", blocked: "gesperrt", none: "keine Einschränkung", unknown: "unbekannt",
+        restricted: "nur von " + f.allowed.map((a) => a.source).join(", ") }[f.state];
+      return name + ": " + t;
+    },
     fwTitle(k) {
-      const f = k.firewall;
-      if (!f) return "Lauscht nur auf der Loopback-Adresse; von aussen nicht erreichbar.";
-      return [...f.allowed.map((a) => "Erlaubt: " + a.rule), ...f.notes].join("\n");
+      if (!k.firewall) return "Lauscht nur auf der Loopback-Adresse; von aussen nicht erreichbar.";
+      const lines = [this.layerText("Proxmox-Firewall", k.pve_firewall), this.layerText("Firewall im Host", k.guest_firewall)];
+      for (const f of [k.pve_firewall, k.guest_firewall]) if (f) {
+        for (const a of f.allowed) lines.push("Erlaubt: " + a.rule);
+        for (const n of f.notes) lines.push(n);
+      }
+      return [...new Set(lines)].join("\n");
     },
     // Measures already in place: Proxmox firewall rules that limit or block a listening port
     done(t) {
@@ -108,8 +119,9 @@ document.addEventListener("alpine:init", () => {
           const f = k.firewall;
           if (!f) continue;
           const where = o.host.name + ", " + k.proto + "/" + k.port;
-          if (f.state === "restricted") out.push(where + ": Firewall erlaubt nur " + f.allowed.map((a) => a.source + " (" + a.rule + ")").join("; "));
-          if (f.state === "blocked") out.push(where + ": Firewall sperrt den Zugriff von aussen");
+          const by = f.by && f.by.length ? " (" + f.by.join(" + ") + ")" : "";
+          if (f.state === "restricted") out.push(where + ": Firewall" + by + " erlaubt nur " + f.allowed.map((a) => a.source + " (" + a.rule + ")").join("; "));
+          if (f.state === "blocked") out.push(where + ": Firewall" + by + " sperrt den Zugriff von aussen");
         }
         if (o.sockets && o.sockets.length && o.sockets.every((k) => !k.firewall))
           out.push(o.host.name + ": lauscht nur lokal (" + o.sockets.map((k) => k.proto + "/" + k.port).join(", ") + ")");
@@ -129,6 +141,9 @@ document.addEventListener("alpine:init", () => {
       if (openSocks.length) out.push("Bis zum Update: " + [...new Set(openSocks)].join(", ") + " per Firewall auf die nötigen Quellen beschränken (z. B. nur Zoraxy), oder den Dienst nur auf der Adresse lauschen lassen, die er braucht.");
       const anyAddr = [];
       for (const o of t.occurrences) for (const k of o.sockets || []) if (k.scope.kind === "any" && k.firewall && k.firewall.state === "restricted") anyAddr.push(o.host.name + " " + k.proto + "/" + k.port);
+      const dock = [];
+      for (const o of t.occurrences) for (const k of o.sockets || []) if (k.docker && k.firewall && k.firewall.state !== "restricted" && k.firewall.state !== "blocked") dock.push(o.host.name + " " + k.proto + "/" + k.port);
+      if (dock.length) out.push("Von Docker veröffentlicht: " + [...new Set(dock)].join(", ") + ". Eine Firewall im Host (auch ufw) wirkt hier nur über die Kette DOCKER-USER; einfacher ist die Proxmox-Firewall des Gasts.");
       if (anyAddr.length) out.push("Zusätzlich möglich: " + [...new Set(anyAddr)].join(", ") + " lauscht auf allen Adressen; wenn nur ein Proxy zugreift, reicht oft eine Adresse.");
       const idle = t.occurrences.filter((o) => o.exposure === "idle");
       if (idle.length) out.push("Auf " + idle.map((o) => o.host.name).join(", ") + " nutzt kein laufender Prozess das Paket. Wenn es nicht gebraucht wird, entfernen.");
