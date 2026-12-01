@@ -6,6 +6,19 @@
     <div><h1>Reale Bedrohung</h1><p class="muted" x-text="summary()"></p></div>
   </div>
 
+  <template x-for="c in pending" :key="c.id">
+    <div class="fw-pending" role="status">
+      <div><strong x-text="'Firewall auf ' + c.host_name + ' geändert'"></strong>
+        <span x-text="c.plan.allow.map((a) => a.proto + '/' + a.port).join(', ')"></span>.
+        <span class="muted" x-text="c.message || ''"></span>
+        <span x-text="' Ohne „Behalten“ nimmt Vigilance die Änderung in ' + countdown(c) + ' zurück.'"></span></div>
+      <div class="row-actions">
+        <button class="btn btn-primary" @click="confirmChange(c)">Behalten</button>
+        <button class="btn" @click="revertChange(c)">Rückgängig</button>
+      </div>
+    </div>
+  </template>
+
   <div class="status-strip threat-strip" x-show="data">
     <span><span class="dot" :class="{ bad: !srcOk('kev') }"></span><span x-text="srcText('kev')"></span></span>
     <span><span class="dot" :class="{ bad: !srcOk('epss') }"></span><span x-text="srcText('epss')"></span></span>
@@ -89,6 +102,7 @@
                             <span class="fw fw-open" x-text="'Internet über ' + e.via + ' ' + e.label + ' (' + e.access + ')'"></span>
                           </template>
                           <span class="fw" :class="'fw-' + (k.firewall ? k.firewall.state : 'local')" x-text="fwText(k)" :title="fwTitle(k)"></span>
+                          <button class="linklike fw-btn" x-show="canRestrict(o, k)" @click="openRestrict(o, k)">Einschränken…</button>
                         </li>
                       </template>
                     </ul>
@@ -129,6 +143,34 @@
       </template>
     </ol>
   </section>
+
+  <template x-if="fw.host">
+    <div class="dialog-scrim" @click.self="fw.host = null" @keydown.escape.window="fw.host = null">
+      <form class="dialog dialog-fw" role="dialog" aria-modal="true" aria-labelledby="fw-title" @submit.prevent="fw.preview ? applyRestrict() : previewRestrict()">
+        <h2 id="fw-title" x-text="'Zugriff auf ' + fw.host.name + ' ' + fw.proto + '/' + fw.port + ' einschränken'"></h2>
+        <p class="muted">Vigilance setzt in der Proxmox-Firewall des Gasts eine Regel nur für diesen Port: erlaubt von den gewählten Quellen, gesperrt für alle anderen. Andere Ports ändern sich nicht.</p>
+        <p class="faint" x-show="fw.viaInternet">Aus dem Internet bleibt der Port über Zoraxy erreichbar; wer dort hinein darf, regelt die Zugriffsregel in Zoraxy. Diese Regel verhindert, dass man Zoraxy umgeht.</p>
+        <fieldset class="field fw-sources"><legend class="field-label">Erlauben von</legend>
+          <template x-for="src in fw.options" :key="src.value">
+            <label class="check"><input type="checkbox" :value="src.value" x-model="fw.sources" @change="fw.preview = null"> <span x-text="src.label"></span></label>
+          </template>
+          <div class="fw-custom"><input class="input" x-model.trim="fw.custom" placeholder="weitere Adresse oder Netz, z. B. 10.6.0.0/24" @input="fw.preview = null" aria-label="Weitere Quelle"></div>
+        </fieldset>
+        <template x-if="fw.preview">
+          <div>
+            <p class="field-label">Das passiert</p>
+            <ul class="threat-steps"><template x-for="c in fw.preview.changes" :key="c"><li x-text="c"></li></template></ul>
+            <p class="faint" x-text="probeText()"></p>
+          </div>
+        </template>
+        <div class="actions">
+          <button type="button" class="btn" @click="fw.host = null">Abbrechen</button>
+          <button type="submit" class="btn btn-primary" :disabled="fw.busy || !chosenSources().length"
+                  x-text="fw.preview ? 'Aktivieren (5 Minuten Probezeit)' : 'Vorschau'"></button>
+        </div>
+      </form>
+    </div>
+  </template>
 
   <section class="panel threat-legend">
     <div class="panel-head"><h2>So wird eingestuft</h2></div>

@@ -79,7 +79,7 @@ cp .env.example .env
 On the Proxmox host as root:
 
 ```bash
-pveum role add VigilanceRole -privs "VM.Audit,VM.GuestAgent.Audit,VM.Snapshot,Sys.Audit"
+pveum role add VigilanceRole -privs "VM.Audit,VM.GuestAgent.Audit,VM.Snapshot,Sys.Audit,VM.Config.Network"
 pveum user add vigilance@pam
 pveum acl modify / -role VigilanceRole -user vigilance@pam
 pveum user token add vigilance@pam vigilance --privsep 1
@@ -98,6 +98,8 @@ Put the token ID (`vigilance@pam!vigilance`) and the secret into `.env`. What th
   Containers with mount points on storage without snapshot support cannot be snapshotted.
 - `Sys.Audit`: read the firewall of the Proxmox host and the datacenter switch for the threat page
   (guest firewalls need only `VM.Audit`). Optional; without it the node's firewall shows "nicht lesbar".
+- `VM.Config.Network`: "Einschränken…" on the threat page writes firewall rules for a guest (see Threat
+  ranking). Optional; note that it also allows changing the guests' other network settings.
 
 ### 3. Start
 
@@ -370,6 +372,19 @@ narrow who can connect, but an attacker with a server in an allowed country gets
 lists all entry points in "Aus dem Internet erreichbar", marks the ports behind them, and a package
 reachable from the internet with a high or critical finding (or EPSS ≥ 1 %) counts at least as Hoch
 (`vigilance/cve/internet.py`).
+
+**Restricting a port.** For a port of a container or VM that no firewall restricts, "Einschränken…"
+opens a dialog: choose the sources (Zoraxy, the LAN, sources already used in other rules, or your own),
+look at the preview, activate. Vigilance (`vigilance/actions/firewall_apply.py`) adds to the guest's
+Proxmox firewall one ACCEPT rule per source and a DROP rule for everyone else, only for that port, each
+with the comment `Vigilance #<n>`. If the guest firewall is off it is switched on with input policy
+ACCEPT, so all other ports stay as they are; a missing `firewall=1` on the network card is set (the
+guest's network may drop for a moment). If the Proxmox node is among the allowed sources, Vigilance checks
+from the node that the port still answers and undoes the change at once if not. Every change waits for
+"Behalten"; without it a watchdog undoes it after 5 minutes. "Rückgängig" removes only the rules with
+the change's marker and restores the options and the network card. The node and the datacenter firewall
+are never changed. Needs `VM.Config.Network` for the token (this right also allows changing the guests'
+other network settings).
 
 If Debian rates a vulnerability "unimportant", it counts as Gering; a KEV entry only drops one level.
 Workarounds come from the "Workarounds"/"Mitigation" section of an advisory (GitHub advisories); if there

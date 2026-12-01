@@ -239,11 +239,20 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
                 "last_success_at": s.last_success_at.isoformat() + "Z" if s and s.last_success_at else None,
                 "note": s.error_message if s else None}
 
+    # sources already used in guest firewall rules: offered when restricting a port
+    known_sources = set()
+    for row in every:
+        fwc = _check_of(row.removal_check).get("firewall") or {}
+        for rule in fwc.get("rules") or []:
+            rule_src = rule.get("source")
+            if rule_src and not str(rule_src).startswith("+") and "," not in str(rule_src):
+                known_sources.add(str(rule_src))
     entries = [{k: v for k, v in e.items()} for e in net["entries"]]
     entries.sort(key=lambda e: (not e["internet"], e["via"], e["label"]))
     checked = [h for h in hosts.values() if exposure.get(h.id)]
     return {
         "counts": counts, "items": items,
+        "fw_sources": sorted(known_sources), "zoraxy_ip": zhost["ip"] if zhost else None,
         "internet": {"entries": entries, "zoraxy_host": net["zoraxy_host"], "zoraxy_public": net["zoraxy_public"],
                      "forwards": len(internet.load_forwards(await crud.get_setting(db, internet.FORWARDS_KEY)))},
         "sources": {"kev": src("kev"), "epss": src("epss")},
