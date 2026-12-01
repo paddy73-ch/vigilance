@@ -129,14 +129,25 @@ async def firmware_cves(model: str, version: str) -> List[dict]:
         headers["apiKey"] = settings.nvd_api_key
     # NVD answers 404 when the colons of the CPE are percent-encoded: build the query by hand, and fall
     # back to curl like the NVD source does (vigilance/cve/nvd.py)
+    # NVD sometimes answers 404 for valid queries (seen through Cloudflare); try a few times
+    import asyncio
     url = f"{NVD_URL}?virtualMatchString={cpe}&resultsPerPage=500"
-    async with httpx.AsyncClient(timeout=60, headers=headers, trust_env=False) as client:
-        r = await client.get(url)
-    if r.status_code == 404:
-        data = await _curl_json(url, headers)
-    else:
-        r.raise_for_status()
-        data = r.json()
+    data, last = None, None
+    for attempt in range(3):
+        try:
+            async with httpx.AsyncClient(timeout=60, headers=headers, trust_env=False) as client:
+                r = await client.get(url)
+            if r.status_code == 404:
+                data = await _curl_json(url, headers)
+            else:
+                r.raise_for_status()
+                data = r.json()
+            break
+        except Exception as exc:
+            last = exc
+            await asyncio.sleep(3 * (attempt + 1))
+    if data is None:
+        raise RuntimeError(str(last))
     out = []
     for item in data.get("vulnerabilities") or []:
         c = item.get("cve") or {}
