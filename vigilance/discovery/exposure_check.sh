@@ -29,8 +29,15 @@ for d in /proc/[0-9]*; do same "${d#/proc/}" || continue; readlink "$d/exe"; pat
   | sed 's/ (deleted)$//' | sort -u \
   | while read -r f; do echo "$f"; case "$f" in /usr/*) echo "${f#/usr}";; esac; done \
   | tr '\n' '\0' | xargs -0 -r dpkg-query -S 2>/dev/null | grep -v '^diversion ' | sed 's/^/@o /'
-# firewall inside the host (nftables, also iptables-nft and ufw); one JSON line
-if command -v nft >/dev/null 2>&1; then printf '@nft '; nft -j list ruleset 2>/dev/null | tr -d '\n'; echo; fi
+# firewall inside the host (nftables, also iptables-nft and ufw); one JSON line per table. The tables of
+# the Proxmox firewall are skipped (Vigilance reads those through the API; on a node they are megabytes)
+if command -v nft >/dev/null 2>&1; then
+  echo "@nftok"
+  nft list tables 2>/dev/null | while read -r _ fam name; do
+    case "$name" in proxmox-firewall*) continue ;; esac
+    printf '@nft '; nft -j list table "$fam" "$name" 2>/dev/null | tr -d '\n'; echo
+  done
+fi
 # Zoraxy reverse proxy: routes and access rules only (never credentials), one JSON line
 ZD=$(docker inspect zoraxy --format '{{range .Mounts}}{{if eq .Destination "/opt/zoraxy/config"}}{{.Source}}{{end}}{{end}}' 2>/dev/null)
 for d in $ZD /opt/zoraxy/config; do
