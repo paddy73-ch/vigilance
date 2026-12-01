@@ -68,7 +68,13 @@ document.addEventListener("alpine:init", () => {
       return "Wahrscheinlichkeit einer Ausnutzung in den nächsten 30 Tagen (" + t.epss.cve + "). Höher als bei "
         + Math.round(t.epss.percentile * 100) + " % aller bewerteten CVEs. Stand " + V.day(t.epss.date) + ".";
     },
-    expText(o) { return o.shielded ? "lauscht, Firewall sperrt" : EXP[o.exposure]; },
+    expText(o) {
+      if (o.shielded) return "lauscht, Firewall sperrt";
+      const net = (o.sockets || []).filter((k) => k.firewall);
+      if (o.exposure === "network" && net.length && net.every((k) => ["restricted", "blocked"].includes(k.firewall.state)))
+        return "lauscht im Netz, Firewall schränkt ein";
+      return EXP[o.exposure];
+    },
     expTitle(o) {
       return {
         network: "Ein Prozess, der das Paket geladen hat, lauscht auf einer Adresse, die nicht nur lokal ist.",

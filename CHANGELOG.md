@@ -5,6 +5,17 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.24.0 – 2026-12-01
+
+### Neu
+- **Bedrohung, Ports genauer:** je lauschendem Port die Adresse (alle Adressen, eine IP oder nur lokal,
+  mit der IP des Hosts) und der Prozess.
+- **Proxmox-Firewall als umgesetzte Massnahme:** Der Scan liest die Firewall-Regeln der Gäste (und, mit
+  Sys.Audit, des Hosts und des Datacenters) und zeigt je Port: offen für alle, nur von bestimmten
+  Quellen erlaubt (mit Regel und Kommentar), gesperrt oder keine Firewall aktiv. Auf der Seite stehen
+  sie unter „Schon umgesetzt“; Ports ohne Einschränkung unter „Was noch geht“. Sind alle Netz-Ports eines
+  Pakets gesperrt, gilt es nicht mehr als „lauscht im Netz“.
+
 ## 0.23.2 – 2026-12-01
 
 ### Neu
