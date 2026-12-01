@@ -2,6 +2,7 @@ import logging
 import paramiko
 import shlex
 import socket
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Callable
@@ -125,9 +126,9 @@ class SSHClient:
 
         try:
             stdin, stdout, stderr = self._client.exec_command(command, timeout=timeout or self.timeout)
-            exit_code = stdout.channel.recv_exit_status()
-            stdout_text = stdout.read().decode("utf-8", errors="replace")
-            stderr_text = stderr.read().decode("utf-8", errors="replace")
+            exit_code, out, err = _drain(stdout.channel, timeout)
+            stdout_text = out.decode("utf-8", errors="replace")
+            stderr_text = err.decode("utf-8", errors="replace")
             return CommandResult(
                 host=self.host,
                 command=command,
@@ -191,6 +192,33 @@ class PctClient:
             elif err.startswith("Configuration file") and "does not exist" in err:
                 res.stderr = f"Container {self.vmid} gibt es auf dem Proxmox-Host nicht"
         return res
+
+
+def _drain(chan, timeout: Optional[int]):
+    """Read stdout and stderr while the command runs, then its exit code.
+
+    Waiting for the exit code first deadlocks once the output fills the SSH window (about 2 MB): the
+    remote command blocks on writing, Vigilance blocks on waiting. ``timeout`` (seconds) limits the whole
+    command if given; without it the command may run as long as it needs, as before.
+    """
+    out, err = bytearray(), bytearray()
+    deadline = time.monotonic() + timeout if timeout else None
+    while True:
+        busy = False
+        while chan.recv_ready():
+            out += chan.recv(65536)
+            busy = True
+        while chan.recv_stderr_ready():
+            err += chan.recv_stderr(65536)
+            busy = True
+        if chan.exit_status_ready() and not chan.recv_ready() and not chan.recv_stderr_ready():
+            break
+        if deadline and time.monotonic() > deadline:
+            chan.close()
+            raise socket.timeout()
+        if not busy:
+            time.sleep(0.02)
+    return chan.recv_exit_status(), bytes(out), bytes(err)
 
 
 class SSHClientPool:

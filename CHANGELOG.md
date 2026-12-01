@@ -20,6 +20,15 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ### Rechte
 - Der Proxmox-Token braucht dafür `VM.Config.Network`.
 
+## 0.26.1 – 2026-12-01
+
+### Behoben
+- **Scan hing auf dem Proxmox-Host:** Vigilance las die Ausgabe eines SSH-Befehls erst nach dessen Ende.
+  Mehr als etwa 2 MB Ausgabe (auf pve: die nftables-Regeln der Proxmox-Firewall, 5,7 MB) blockierten so
+  beide Seiten. Die Ausgabe wird jetzt laufend gelesen.
+- Die Einsatzprüfung gibt nftables nur noch je Tabelle aus und lässt die Tabellen der Proxmox-Firewall weg
+  (die liest Vigilance über die API). `exposure_check.sh` auf dem Proxmox-Host neu installieren.
+
 ## 0.26.0 – 2026-12-01
 
 ### Neu
