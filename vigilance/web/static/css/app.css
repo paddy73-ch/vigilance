@@ -569,3 +569,11 @@ body.is-scanning, body.is-scanning * { cursor: progress; }
 .fw-restricted { color: var(--ok, #2f7d4f); }
 .fw-blocked { color: var(--ok, #2f7d4f); }
 .fw-unknown { color: var(--muted); }
+.fwd-table td { padding: 6px 8px 6px 0; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.inet-panel { margin-bottom: 20px; }
+.inet-panel .panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.inet-open td:first-child { box-shadow: inset 3px 0 0 var(--crit); }
+.exp-internet { color: var(--crit); font-weight: 600; }
+.span-all { grid-column: 1 / -1; }
+.fwd-table .input { min-width: 9ch; }

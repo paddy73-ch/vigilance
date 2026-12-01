@@ -241,6 +241,7 @@ document.addEventListener("alpine:init", () => {
         this.s = s; this.token = token; this.sshKey = key.public_key || "";
         this.fillGotify(s.gotify);
       } catch (e) { V.toast("Einstellungen nicht geladen: " + e.message, true); }
+      this.loadForwards();
     },
     tokenText() {
       const t = this.token;
@@ -259,6 +260,17 @@ document.addEventListener("alpine:init", () => {
         try { this.s.next_runs = (await V.api("/api/settings")).next_runs; } catch (e) { /* Anzeige bleibt */ }
       } catch (e) { if (!e.cancelled) V.toast("Nicht gespeichert: " + e.message, true); }
       finally { this.saving = false; }
+    },
+    fwd: [],
+    async loadForwards() {
+      try { this.fwd = (await V.api("/api/settings/internet-forwards")).forwards; } catch (e) { /* shown elsewhere */ }
+    },
+    async saveForwards() {
+      try {
+        const rows = this.fwd.filter((f) => f.ports.trim() || f.target.trim());
+        this.fwd = (await V.api("/api/settings/internet-forwards", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ forwards: rows }) })).forwards;
+        V.toast("Weiterleitungen gespeichert");
+      } catch (e) { V.toast(e.message, true); }
     },
     anySsh() { return (this.s.proxmox_nodes || []).some((n) => n.container_access === "ssh"); },
     async setAccess(n, mode) {

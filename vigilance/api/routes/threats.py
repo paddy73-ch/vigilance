@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from vigilance.api.deps import get_current_user_optional, get_db
 from vigilance.core.security import User
+from vigilance.cve import internet
 from vigilance.cve.advisories import SEVERITY_RANK, cves_of, vuln_key
 from vigilance.cve.threat import LEVELS, debian_unimportant, extract_workaround, load_intel, threat_level
 from vigilance.database import crud
@@ -26,7 +27,7 @@ from vigilance.discovery.guestfw import evaluate_guest
 router = APIRouter()
 
 F, T, C, I = VulnerabilityFinding, DiscoveredTool, CVEEntry, Inventory
-EXPOSURE_ORDER = {"network": 0, "local": 1, "running": 2, "unknown": 3, "idle": 4}
+EXPOSURE_ORDER = {"internet": -1, "network": 0, "local": 1, "running": 2, "unknown": 3, "idle": 4}
 LEVEL_ORDER = {lvl: i for i, lvl in enumerate(LEVELS)}
 SOURCE_LABEL = {"ghsa": "GitHub Advisory", "osv": "OSV", "nvd": "NVD", "debian": "Debian", "ubuntu": "Ubuntu",
                 "tailscale": "Tailscale"}
@@ -98,6 +99,17 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
     checks = {hid: _check_of(h.removal_check) for hid, h in hosts.items()}
     exposure = {hid: c.get("exposure") for hid, c in checks.items()}
 
+    # internet: router forwards (setting) + Zoraxy routes (from the host that runs Zoraxy)
+    every = (await db.execute(select(I.id, I.name, I.ip_address, I.removal_check))).all()
+    zhost, zdata = None, None
+    for row in every:
+        z = (_check_of(row.removal_check).get("exposure") or {}).get("zoraxy")
+        if z:
+            zhost, zdata = {"id": row.id, "name": row.name, "ip": row.ip_address}, z
+            break
+    net = internet.build([{"id": r.id, "name": r.name, "ip": r.ip_address} for r in every],
+                         internet.load_forwards(await crud.get_setting(db, internet.FORWARDS_KEY)), zhost, zdata)
+
     groups: Dict[str, dict] = {}
     for r in rows:
         key = vuln_key(r.cve_id, r.upstream_ids) or r.cve_id
@@ -151,7 +163,12 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
                 local_only = scope["kind"] == "loopback"
                 pve_fw = None if local_only else evaluate(fw, proto, port_s)
                 guest_fw = None if local_only else evaluate_guest(gfw, proto, port_s, docker_port)
+                inet = [] if local_only else [
+                    {"via": e["via"], "label": e["label"], "internet": e["internet"], "access": e["access"]["text"],
+                     "access_kind": e["access"]["kind"], "auth": e["auth"]}
+                    for e in net["by_port"].get((r.inventory_id, proto, int(port_s) if port_s.isdigit() else -1), [])]
                 o["sockets"].append({
+                    "internet": inet,
                     "proto": proto, "port": s.get("port"), "local": s.get("local"), "scope": scope,
                     "processes": [s["process"]] if s.get("process") else [], "docker": docker_port,
                     "firewall": None if local_only else combine(pve_fw, guest_fw),
@@ -165,9 +182,11 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
         k = next((kev[c] for c in sorted(g["cves"]) if c in kev), None)
         e = max((epss[c] for c in g["cves"] if c in epss), key=lambda s: s.score, default=None)
         for o in g["occ"].values():
+            if o["exposure"] == "network" and any(e["internet"] for x in o["sockets"] for e in x.get("internet") or []):
+                o["exposure"] = "internet"
             # every network socket blocked by the Proxmox firewall: reachable only from the host itself
-            net = [x for x in o["sockets"] if x["scope"]["kind"] != "loopback"]
-            if o["exposure"] == "network" and net and all((x["firewall"] or {}).get("state") == "blocked" for x in net):
+            nets = [x for x in o["sockets"] if x["scope"]["kind"] != "loopback"]
+            if o["exposure"] in ("network", "internet") and nets and all((x["firewall"] or {}).get("state") == "blocked" for x in nets):
                 o["exposure"], o["shielded"] = "running", True
         occ = sorted(g["occ"].values(), key=lambda o: (EXPOSURE_ORDER[o["exposure"]], o["host"]["name"]))
         best = occ[0]["exposure"] if occ else "unknown"
@@ -220,9 +239,13 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
                 "last_success_at": s.last_success_at.isoformat() + "Z" if s and s.last_success_at else None,
                 "note": s.error_message if s else None}
 
+    entries = [{k: v for k, v in e.items()} for e in net["entries"]]
+    entries.sort(key=lambda e: (not e["internet"], e["via"], e["label"]))
     checked = [h for h in hosts.values() if exposure.get(h.id)]
     return {
         "counts": counts, "items": items,
+        "internet": {"entries": entries, "zoraxy_host": net["zoraxy_host"], "zoraxy_public": net["zoraxy_public"],
+                     "forwards": len(internet.load_forwards(await crud.get_setting(db, internet.FORWARDS_KEY)))},
         "sources": {"kev": src("kev"), "epss": src("epss")},
         "exposure": {
             "hosts": len(hosts),

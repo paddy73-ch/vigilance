@@ -12,6 +12,32 @@
     <span><span class="dot" :class="{ bad: exposureGap() }"></span><span x-text="exposureText()" :title="exposureTitle()"></span></span>
   </div>
 
+  <section class="panel inet-panel" x-show="data">
+    <div class="panel-head"><h2>Aus dem Internet erreichbar</h2>
+      <span class="faint" x-text="inetSummary()"></span></div>
+    <template x-if="data && !data.internet.forwards">
+      <p class="panel-pad faint">Noch keine Portweiterleitungen eingetragen. Unter <a href="/admin/settings">Einstellungen</a> eintragen, was der Router aus dem Internet weiterleitet.</p>
+    </template>
+    <table class="rows" x-show="inetRows().length">
+      <thead><tr><th>Zugang</th><th>Ziel</th><th>Wer darf</th><th>Anmeldung bei Zoraxy</th></tr></thead>
+      <tbody>
+        <template x-for="e in inetRows()" :key="e.via + e.label + (e.origin || '') + e.proto + (e.ports ? e.ports[0] : '')">
+          <tr :class="{ 'inet-open': e.internet && e.access.kind === 'open' }">
+            <td data-label="Zugang"><span class="faint" x-text="e.via"></span> <span x-text="e.label"></span></td>
+            <td data-label="Ziel"><a x-show="e.host_id" :href="'/hosts/' + e.host_id" x-text="e.host_name"></a><span x-show="!e.host_id" x-text="e.host_name"></span>
+              <span class="faint" x-text="targetText(e)"></span></td>
+            <td data-label="Wer darf" x-text="e.access.text"></td>
+            <td data-label="Anmeldung" x-text="e.via === 'Zoraxy' ? (e.auth || 'keine (nur die der Anwendung)') : '–'"></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <p class="panel-pad faint" x-show="lanOnly().length">
+      <span x-text="lanOnly().length"></span> weitere Zoraxy-Routen sind nur aus LAN/VPN erreichbar:
+      <span x-text="lanOnly().map((e) => e.label).join(', ')"></span>.
+    </p>
+  </section>
+
   <section class="panel">
     <div class="filters">
       <div class="seg" role="group" aria-label="Stufe">
@@ -59,6 +85,9 @@
                           <span x-text="k.scope.text + hostIp(o, k)"></span>
                           <span class="faint" x-text="k.processes.join(', ')"></span>
                           <span class="tag" x-show="k.docker">Docker</span>
+                          <template x-for="e in (k.internet || []).filter((x) => x.internet)" :key="e.via + e.label">
+                            <span class="fw fw-open" x-text="'Internet über ' + e.via + ' ' + e.label + ' (' + e.access + ')'"></span>
+                          </template>
                           <span class="fw" :class="'fw-' + (k.firewall ? k.firewall.state : 'local')" x-text="fwText(k)" :title="fwTitle(k)"></span>
                         </li>
                       </template>
