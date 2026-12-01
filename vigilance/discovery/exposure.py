@@ -55,7 +55,8 @@ def parse_exposure(output: str) -> Optional[dict]:
     if not output or "@uid" not in output:
         return None
     uid, owners, listen, netpaths = None, {}, [], defaultdict(set)
-    guestfw = None
+    nft_items: list = []
+    nft_ok = False
     zoraxy = None
     for line in output.splitlines():
         if line.startswith("@uid "):
@@ -73,11 +74,13 @@ def parse_exposure(output: str) -> Optional[dict]:
             parts = line.split(" ", 2)
             if len(parts) == 3:
                 netpaths[parts[1]].add(_norm(parts[2]))
+        elif line.strip() == "@nftok":
+            nft_ok = True
         elif line.startswith("@nft "):
             try:
-                guestfw = reduce_ruleset(json.loads(line[5:]))
+                nft_items += (json.loads(line[5:]) or {}).get("nftables") or []
             except ValueError:
-                guestfw = None
+                pass
         elif line.startswith("@zoraxy "):
             try:
                 zoraxy = json.loads(line[8:])
@@ -89,6 +92,7 @@ def parse_exposure(output: str) -> Optional[dict]:
                 continue
             names = {p.strip().split(":")[0] for p in pkgs.split(",") if p.strip()}
             owners.setdefault(_norm("/" + path), set()).update(names)
+    guestfw = reduce_ruleset({"nftables": nft_items}) if nft_ok or nft_items else None
     running = sorted({p for names in owners.values() for p in names})
     listening: Dict[str, List[dict]] = defaultdict(list)
     for sock in listen:
