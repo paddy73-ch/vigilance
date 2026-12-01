@@ -248,3 +248,40 @@ async def get_api_token_info(
     """Whether a write token is configured (never returns the token or parts of it)."""
     from vigilance.core import auth_token
     return await auth_token.get_token_info(db)
+
+
+class Forward(BaseModel):
+    name: str = Field("", max_length=64)
+    proto: Literal["TCP", "UDP", "BOTH"] = "TCP"
+    ports: str = Field(..., min_length=1, max_length=64)
+    target: str = Field(..., min_length=1, max_length=64)
+
+
+class ForwardsUpdate(BaseModel):
+    forwards: List[Forward] = Field(default_factory=list, max_length=100)
+
+
+@router.get("/settings/internet-forwards")
+async def get_internet_forwards(db: AsyncSession = Depends(get_db),
+                                current_user: User = Depends(get_current_user_optional)):
+    """The router's port forwards, entered by hand (Vigilance does not log in to the router)."""
+    from vigilance.cve import internet
+    return {"forwards": internet.load_forwards(await crud.get_setting(db, internet.FORWARDS_KEY))}
+
+
+@router.put("/settings/internet-forwards")
+async def put_internet_forwards(update: ForwardsUpdate, db: AsyncSession = Depends(get_db),
+                                current_user: User = Depends(require_write_access)):
+    import ipaddress
+    from vigilance.cve import internet
+    for f in update.forwards:
+        try:
+            ipaddress.ip_address(f.target.strip())
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"Ziel „{f.target}“ ist keine IP-Adresse")
+        if not internet.parse_ports(f.ports):
+            raise HTTPException(status_code=400, detail=f"Ports „{f.ports}“ nicht lesbar (z. B. 443 oder 80,443 oder 60000-61000)")
+    data = [f.model_dump() for f in update.forwards]
+    await crud.set_setting(db, internet.FORWARDS_KEY, json.dumps(data), "Portweiterleitungen des Routers")
+    await db.commit()
+    return {"forwards": internet.load_forwards(json.dumps(data))}

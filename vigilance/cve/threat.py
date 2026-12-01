@@ -187,18 +187,20 @@ LEVELS = ("acute", "high", "medium", "low")
 def threat_level(*, kev: bool, epss: Optional[float], severity: str, exposure: str) -> Tuple[str, List[str]]:
     """Combine the signals into one level plus the reasons, in plain words.
 
-    exposure: "network" (a process using the package listens on a non-loopback port), "local"
-    (listens on loopback only), "running" (loaded by a running process), "idle" (installed, not
-    loaded) or "unknown" (not determined, e.g. scan without root).
+    exposure: "internet" (reachable from the internet: router forward or Zoraxy route), "network" (a
+    process using the package listens on a non-loopback port), "local" (loopback only), "running"
+    (loaded by a running process), "idle" (installed, not loaded) or "unknown" (not determined).
     """
-    loaded = exposure in ("network", "local", "running", "unknown")
+    loaded = exposure in ("internet", "network", "local", "running", "unknown")
+    reachable = exposure in ("internet", "network")
     severe = severity in ("CRITICAL", "HIGH")
     e = epss or 0.0
     if kev and loaded:
         level = "acute"
-    elif kev or (e >= EPSS_HIGH and loaded) or (exposure == "network" and severity == "CRITICAL"):
+    elif kev or (e >= EPSS_HIGH and loaded) or (reachable and severity == "CRITICAL") \
+            or (exposure == "internet" and (severe or e >= EPSS_MEDIUM)):
         level = "high"
-    elif (e >= EPSS_MEDIUM and loaded) or (severe and exposure in ("network", "local", "running")):
+    elif (e >= EPSS_MEDIUM and loaded) or (severe and exposure in ("internet", "network", "local", "running")):
         level = "medium"
     else:
         level = "low"
@@ -208,6 +210,7 @@ def threat_level(*, kev: bool, epss: Optional[float], severity: str, exposure: s
     if epss is not None:
         reasons.append(f"EPSS {epss * 100:.1f} %")
     reasons.append({
+        "internet": "aus dem Internet erreichbar",
         "network": "über das Netz erreichbar",
         "local": "lauscht nur lokal",
         "running": "von laufendem Prozess geladen",

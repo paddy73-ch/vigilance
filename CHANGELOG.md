@@ -5,6 +5,17 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.26.0 – 2026-12-01
+
+### Neu
+- **Aus dem Internet erreichbar:** Portweiterleitungen des Routers unter Einstellungen von Hand eintragen;
+  die Einsatzprüfung liest Routen und Zugriffsregeln von Zoraxy (keine Zugangsdaten). Die Bedrohungsseite
+  listet alle Zugänge aus dem Internet mit Ziel, erlaubten Quellen (LAN/VPN, Länder, einzelne Adressen) und
+  Anmeldung, markiert die betroffenen Ports und stuft Pakete, die aus dem Internet erreichbar sind, höher ein.
+
+### Hinweis
+- `exposure_check.sh` hat sich erneut geändert (Zoraxy); auf dem Proxmox-Host mit sudo-Regel neu installieren.
+
 ## 0.25.0 – 2026-12-01
 
 ### Neu

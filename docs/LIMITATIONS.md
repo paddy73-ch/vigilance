@@ -93,6 +93,10 @@ sichtbar, solange eine davon eingeschaltet ist.
   (Protokoll, Port, Quelle, Verbindungsstatus, accept/drop/reject); Sprünge in eigene Ketten, benannte
   Sets u. ä. stehen als „nicht ausgewertet“. Reines iptables-legacy und die Firewall im Router werden
   nicht gelesen. Für den Proxmox-Host und den Datacenter-Schalter braucht das Token Sys.Audit.
+- **Internet:** Die Portweiterleitungen des Routers trägt man von Hand ein; Vigilance prüft nicht, ob sie
+  stimmen. Von Zoraxy werden Routen, Ziele und Zugriffsregeln gelesen, nicht aber virtuelle Verzeichnisse,
+  Weiterleitungen auf andere Proxys oder IPv6 ohne Weiterleitung. Ziele mit Docker-Namen (z. B.
+  `authelia:9091`) zeigen auf den Zoraxy-Host, ohne Port. Länderlisten schränken ein, schützen aber nicht.
 - Prozesse in Docker-Containern werden nicht zugeordnet; Befunde aus Docker-Images stehen als „unbekannt“.
 - Ohne root (z. B. der Proxmox-Host, gescannt als `vigilance-scan`) sieht der Scan fremde Prozesse nicht;
   diese Hosts stehen als „unbekannt“, ausser die sudo-Regel für `/usr/local/sbin/vigilance-exposure` ist

@@ -74,6 +74,33 @@
       </form>
     </section>
 
+    <section class="panel span-all">
+      <div class="panel-head"><h2>Portweiterleitungen des Routers</h2></div>
+      <div class="panel-pad stack">
+        <p class="faint">Was der Router aus dem Internet weiterleitet. Vigilance meldet sich nicht am Router an; trag die
+          Weiterleitungen hier von Hand ein. Die Seite Bedrohung zeigt damit, was aus dem Internet erreichbar ist,
+          zusammen mit den Routen von Zoraxy.</p>
+        <table class="rows fwd-table" x-show="fwd.length">
+          <thead><tr><th>Name</th><th>Protokoll</th><th>Ports</th><th>Ziel-IP</th><th></th></tr></thead>
+          <tbody>
+            <template x-for="(f, i) in fwd" :key="i">
+              <tr>
+                <td><input class="input" x-model="f.name" maxlength="64" aria-label="Name"></td>
+                <td><select class="input" x-model="f.proto" aria-label="Protokoll"><option>TCP</option><option>UDP</option><option value="BOTH">TCP und UDP</option></select></td>
+                <td><input class="input" x-model="f.ports" placeholder="80,443" maxlength="64" aria-label="Ports"></td>
+                <td><input class="input" x-model="f.target" placeholder="192.168.192.101" maxlength="64" aria-label="Ziel-IP"></td>
+                <td><button class="btn btn-sm" @click="fwd.splice(i, 1)">Entfernen</button></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <div class="row-actions">
+          <button class="btn" @click="fwd.push({ name: '', proto: 'TCP', ports: '', target: '' })">Weiterleitung hinzufügen</button>
+          <button class="btn btn-primary" @click="saveForwards()">Weiterleitungen speichern</button>
+        </div>
+      </div>
+    </section>
+
     <section class="panel">
       <div class="panel-head"><h2>Proxmox und SSH</h2></div>
       <div class="panel-pad stack">

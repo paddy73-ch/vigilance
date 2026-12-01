@@ -1,7 +1,7 @@
 document.addEventListener("alpine:init", () => {
   const LEVEL_NAME = { acute: "Akut", high: "Hoch", medium: "Mittel", low: "Gering" };
   const EXP = {
-    network: "lauscht im Netz", local: "lauscht nur lokal", running: "geladen",
+    internet: "aus dem Internet erreichbar", network: "lauscht im Netz", local: "lauscht nur lokal", running: "geladen",
     idle: "nicht geladen", unknown: "unbekannt",
   };
 
@@ -77,6 +77,7 @@ document.addEventListener("alpine:init", () => {
     },
     expTitle(o) {
       return {
+        internet: "Ein Port des Pakets ist über eine Weiterleitung des Routers oder eine Route von Zoraxy aus dem Internet erreichbar.",
         network: "Ein Prozess, der das Paket geladen hat, lauscht auf einer Adresse, die nicht nur lokal ist.",
         local: "Ein Prozess mit dem Paket lauscht, aber nur auf 127.0.0.1 oder ::1.",
         running: "Ein laufender Prozess hat Dateien des Pakets geladen; er lauscht auf keinem Port.",
@@ -84,6 +85,18 @@ document.addEventListener("alpine:init", () => {
         unknown: "Nicht geprüft: Scan ohne root, kein dpkg, Docker-Image oder noch kein Scan seit dem Update.",
         shielded: "",
       }[o.exposure];
+    },
+    inetRows() { return this.data ? this.data.internet.entries.filter((e) => e.internet || e.via === "Weiterleitung") : []; },
+    lanOnly() { return this.data ? this.data.internet.entries.filter((e) => !e.internet && e.via === "Zoraxy") : []; },
+    inetSummary() {
+      if (!this.data) return "";
+      const i = this.data.internet;
+      if (!i.zoraxy_host) return "Zoraxy nicht gefunden";
+      return "Zoraxy auf " + i.zoraxy_host + (i.zoraxy_public ? ", vom Router weitergeleitet" : ", laut Weiterleitungen nicht aus dem Internet erreichbar");
+    },
+    targetText(e) {
+      if (e.ports) return " " + e.proto + "/" + (e.ports[0] === e.ports[1] ? e.ports[0] : e.ports[0] + "-" + e.ports[1]);
+      return e.origin ? " → " + e.origin : "";
     },
     hostIp(o, k) { return k.scope.kind === "any" && o.host_ip ? " (Host " + o.host_ip + ")" : ""; },
     fwText(k) {
@@ -141,6 +154,10 @@ document.addEventListener("alpine:init", () => {
       if (openSocks.length) out.push("Bis zum Update: " + [...new Set(openSocks)].join(", ") + " per Firewall auf die nötigen Quellen beschränken (z. B. nur Zoraxy), oder den Dienst nur auf der Adresse lauschen lassen, die er braucht.");
       const anyAddr = [];
       for (const o of t.occurrences) for (const k of o.sockets || []) if (k.scope.kind === "any" && k.firewall && k.firewall.state === "restricted") anyAddr.push(o.host.name + " " + k.proto + "/" + k.port);
+      const pub = [];
+      for (const o of t.occurrences) for (const k of o.sockets || []) for (const e of k.internet || [])
+        if (e.internet && e.via === "Zoraxy" && !e.auth) pub.push(e.label);
+      if (pub.length) out.push("Aus dem Internet über Zoraxy: " + [...new Set(pub)].join(", ") + ". Wenn nur du darauf zugreifst: in Zoraxy die Regel auf LAN/VPN beschränken (Zugriff dann über WireGuard) oder eine Anmeldung bei Zoraxy davorschalten (Forward Auth).");
       const dock = [];
       for (const o of t.occurrences) for (const k of o.sockets || []) if (k.docker && k.firewall && k.firewall.state !== "restricted" && k.firewall.state !== "blocked") dock.push(o.host.name + " " + k.proto + "/" + k.port);
       if (dock.length) out.push("Von Docker veröffentlicht: " + [...new Set(dock)].join(", ") + ". Eine Firewall im Host (auch ufw) wirkt hier nur über die Kette DOCKER-USER; einfacher ist die Proxmox-Firewall des Gasts.");

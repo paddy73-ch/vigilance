@@ -476,3 +476,16 @@ async def test_threats_ranking(client, any_engine):
     assert by["CVE-2026-3001"]["workaround"] == {"text": "Disable the feature in the config.", "source": "OSV"}
     assert by["CVE-2026-2001"]["workaround"] is None
     assert d["exposure"] == {"hosts": 2, "checked": 1, "partial": []}
+
+
+@pytest.mark.asyncio
+async def test_internet_forwards_setting(client):
+    r = await client.put("/api/settings/internet-forwards", json={"forwards": [
+        {"name": "zoraxy", "proto": "TCP", "ports": "80,443", "target": "192.168.192.101"}]}, headers=AUTH)
+    assert r.status_code == 200 and r.json()["forwards"][0]["ports"] == "80,443"
+    bad = await client.put("/api/settings/internet-forwards", json={"forwards": [
+        {"name": "x", "proto": "TCP", "ports": "443", "target": "router"}]}, headers=AUTH)
+    assert bad.status_code == 400
+    d = (await client.get("/api/threats")).json()
+    assert d["internet"]["forwards"] == 1 and d["internet"]["zoraxy_host"] is None
+    assert any(e["label"] == "zoraxy" for e in d["internet"]["entries"])

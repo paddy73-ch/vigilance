@@ -341,7 +341,7 @@ After an update of Vigilance that changes `exposure_check.sh`, install it again 
 | Level | When |
 |---|---|
 | Akut | in KEV and the package is loaded (or that cannot be determined) |
-| Hoch | in KEV but not loaded; EPSS ≥ 10 % and loaded; critical and listening on a non-loopback address |
+| Hoch | in KEV but not loaded; EPSS ≥ 10 % and loaded; critical and listening on a non-loopback address; reachable from the internet and high/critical or EPSS ≥ 1 % |
 | Mittel | EPSS ≥ 1 % and loaded; high or critical and loaded |
 | Gering | everything else |
 
@@ -360,6 +360,16 @@ publishes (DNAT, `docker-proxy`) are marked: rules in the input chain, ufw inclu
 only `DOCKER-USER`. Only simple rules (protocol, port, source, `lo`, connection state, accept/drop/reject)
 are understood; others are listed as not evaluated. Hosts with only iptables-legacy are not read. If every network port of a package is blocked, it counts as "geladen"
 instead of "lauscht im Netz".
+
+**From the internet.** Enter the router's port forwards under Verwaltung → Einstellungen ("Portweiterleitungen
+des Routers"; Vigilance does not log in to the router). If the exposure check finds Zoraxy on a host (Docker
+container `zoraxy` or `/opt/zoraxy/config`), it reads the routes and access rules from its configuration,
+never credentials. A Zoraxy route counts as reachable from the internet if a forward sends 80 or 443 to the
+Zoraxy host and its access rule is not limited to private addresses; country lists are shown as such (they
+narrow who can connect, but an attacker with a server in an allowed country gets through). The threat page
+lists all entry points in "Aus dem Internet erreichbar", marks the ports behind them, and a package
+reachable from the internet with a high or critical finding (or EPSS ≥ 1 %) counts at least as Hoch
+(`vigilance/cve/internet.py`).
 
 If Debian rates a vulnerability "unimportant", it counts as Gering; a KEV entry only drops one level.
 Workarounds come from the "Workarounds"/"Mitigation" section of an advisory (GitHub advisories); if there
