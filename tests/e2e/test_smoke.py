@@ -15,7 +15,7 @@ import pytest
 pytestmark = pytest.mark.skipif(os.environ.get("VIGILANCE_E2E") != "1", reason="set VIGILANCE_E2E=1")
 
 PAGES = ["/", "/hosts", "/vulnerabilities", "/vulnerabilities?view=cve&fix=", "/admin/sources",
-         "/admin/exceptions", "/admin/settings", "/vulnerabilities/fixed"]
+         "/admin/exceptions", "/admin/settings", "/vulnerabilities/fixed", "/threats"]
 
 
 def _free_port():

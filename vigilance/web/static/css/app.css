@@ -516,6 +516,40 @@ button.link { border: 0; background: none; padding: 0; color: var(--action); fon
 /* Scan läuft: Busy-Zeiger (Fortschritts-Spinner des Systems) statt normalem Pfeil */
 body.is-scanning, body.is-scanning * { cursor: progress; }
 
+/* ---------- threat page ---------- */
+.threat-strip { padding-top: 0; }
+.threat-list { list-style: none; margin: 0; padding: 0; }
+.threat { padding: 18px 20px; border-bottom: 1px solid var(--line); border-left: 4px solid transparent; }
+.threat:last-child { border-bottom: 0; }
+.threat.lvl-acute { border-left-color: var(--crit); }
+.threat.lvl-high { border-left-color: var(--high); }
+.threat.lvl-medium { border-left-color: var(--med); }
+.threat.lvl-low { border-left-color: var(--line); }
+.threat-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.threat-id { font-weight: 600; font-size: 15px; }
+.threat-title { margin-top: 6px; }
+.threat-why { margin-top: 4px; font-size: 13px; }
+.lvl { display: inline-flex; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.lvl.lvl-acute { background: var(--crit); color: #fff; }
+.lvl.lvl-high { background: var(--high-soft); color: var(--high); }
+.lvl.lvl-medium { background: var(--med-soft); color: var(--med); }
+.lvl.lvl-low { background: var(--none-soft); color: var(--muted); }
+:root[data-theme="dark"] .lvl.lvl-acute { color: #1a0d0c; }
+.threat-hosts { margin-top: 12px; }
+.exp { font-size: 13px; }
+.exp-network { color: var(--crit); font-weight: 500; }
+.exp-local { color: var(--high); }
+.exp-running { color: var(--med); }
+.exp-idle, .exp-unknown { color: var(--muted); }
+.threat-help { margin-top: 12px; display: grid; gap: 6px; font-size: 14px; }
+.threat-help h4 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.workaround { white-space: pre-wrap; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line); max-width: 80ch; }
+.threat-steps { margin: 0; padding-left: 18px; }
+.threat-legend { margin-top: 20px; }
+.threat-legend dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; padding: 16px 20px 4px; margin: 0; }
+.threat-legend dd { margin: 0; max-width: 80ch; }
+.threat-note { padding: 8px 20px 18px; max-width: 90ch; font-size: 13px; }
+.threat-more { margin-top: 8px; }
 /* Host bar: every package once (overview) */
 .meter.bar { gap: 1px; height: 8px; border-radius: 4px; background: var(--line); }
 .meter.bar span { flex: 0 1 0; min-width: 4px; }

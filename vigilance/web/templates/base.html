@@ -28,6 +28,7 @@
                 <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Übersicht</a>
                 <a href="/hosts" {% if path.startswith('/hosts') %}aria-current="page"{% endif %}>Hosts</a>
                 <a href="/vulnerabilities" {% if path.startswith('/vulnerabilities') %}aria-current="page"{% endif %}>Schwachstellen</a>
+                <a href="/threats" {% if path.startswith('/threats') %}aria-current="page"{% endif %}>Bedrohung</a>
                 <a href="/admin/sources" {% if path.startswith('/admin') %}aria-current="page"{% endif %}>Verwaltung</a>
             </nav>
             <div class="topbar-end">

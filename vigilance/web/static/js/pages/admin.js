@@ -6,8 +6,11 @@ document.addEventListener("alpine:init", () => {
     nvd: "Allgemeine CVE-Datenbank ohne Debian-Versionen, daher ungenauer.",
     debian: "Direkt vom Debian Security Tracker; meist dieselben Lücken wie OSV, sie werden zusammengeführt.",
     ubuntu: "Ubuntu Security Tracker, für Container mit Ubuntu.",
+    kev: "CISA-Liste der Lücken, die nachweislich angegriffen werden. Bringt keine neuen Befunde, ordnet sie auf der Seite Bedrohung.",
+    epss: "Tägliche Schätzung von FIRST, wie wahrscheinlich eine Lücke in den nächsten 30 Tagen ausgenutzt wird. Nur für die Seite Bedrohung.",
   };
-  const NAMES = { osv: "OSV", ghsa: "GitHub Advisories", tailscale: "Tailscale Security Bulletins", nvd: "NVD", debian: "Debian Security Tracker", ubuntu: "Ubuntu" };
+  const NAMES = { osv: "OSV", ghsa: "GitHub Advisories", tailscale: "Tailscale Security Bulletins", nvd: "NVD", debian: "Debian Security Tracker", ubuntu: "Ubuntu",
+                  kev: "CISA KEV (angegriffene Lücken)", epss: "EPSS (Ausnutzungs-Wahrscheinlichkeit)" };
 
   Alpine.data("sourcesPage", () => ({
     sources: [], busy: false, switching: null,

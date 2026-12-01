@@ -91,8 +91,8 @@ def gotify_ready() -> bool:
 
 
 async def load_source_overrides(db: AsyncSession) -> None:
-    from vigilance.cve.sync import ALL_SOURCES
-    for s in ALL_SOURCES:
+    from vigilance.cve.sync import LISTED_SOURCES
+    for s in LISTED_SOURCES:
         v = await crud.get_setting(db, SOURCE_PREFIX + s)
         if v is not None:
             SOURCE_OVERRIDES[s] = v == "true"
