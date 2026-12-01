@@ -51,13 +51,18 @@
           <template x-for="h in active()" :key="h.id">
             <a class="slot" :href="'/hosts/' + h.id" :data-level="h.level">
               <div class="slot-top"><span class="slot-name" x-text="h.name" :title="h.name"></span><span class="slot-id" x-text="V.hostLabel(h)"></span></div>
-              <div class="meter" :class="{ clear: h.level === 'ok' && !h.cleanup }">
-                <template x-for="seg in barSegments(h)"><span :class="'m-' + seg.sev" :style="{ width: seg.pct + '%' }"></span></template>
+              <div class="meter bar" :title="barTitle(h)" role="img" :aria-label="barTitle(h)">
+                <template x-for="seg in barSegments(h)" :key="seg.key"><span :class="seg.cls" :style="{ flexGrow: seg.n }"></span></template>
               </div>
               <div class="slot-line" x-text="slotText(h)"></div>
             </a>
           </template>
         </div>
+        <ul class="bar-legend" aria-label="Legende der Balken">
+          <template x-for="k in legend()" :key="k.key">
+            <li><span class="swatch" :class="k.cls"></span><span x-text="k.label"></span></li>
+          </template>
+        </ul>
         <details class="board-group" x-show="stopped().length">
           <summary x-text="V.plural(stopped().length, 'gestoppter Host', 'gestoppte Hosts')"></summary>
           <div class="board nested">

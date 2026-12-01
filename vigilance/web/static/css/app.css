@@ -27,6 +27,7 @@
   --none: #6c7884;  --none-soft: #e8ecef;
   --ok:   #1d7a46;  --ok-soft:   #dff1e6;
   --tidy: #7a4fa0;  --tidy-soft: #efe6f6;
+  --maybe: #c2477f;
   --warn: #c2560a;
 
   --radius: 6px;
@@ -56,6 +57,7 @@
   --none: #94a1ad;  --none-soft: #222d35;
   --ok:   #6fcf97;  --ok-soft:   #15301f;
   --tidy: #c39be6;  --tidy-soft: #2a1f36;
+  --maybe: #f29ac2;
   --shadow-drawer: -12px 0 32px rgba(0, 0, 0, 0.5);
 }
 
@@ -513,3 +515,17 @@ button.link { border: 0; background: none; padding: 0; color: var(--action); fon
 
 /* Scan läuft: Busy-Zeiger (Fortschritts-Spinner des Systems) statt normalem Pfeil */
 body.is-scanning, body.is-scanning * { cursor: progress; }
+
+/* Host bar: every package once (overview) */
+.meter.bar { gap: 1px; height: 8px; border-radius: 4px; background: var(--line); }
+.meter.bar span { flex: 0 1 0; min-width: 4px; }
+.meter .m-NONE, .swatch.m-NONE { background-color: var(--none); }
+.meter .m-UNIMPORTANT, .swatch.m-UNIMPORTANT { background: var(--line-strong); }
+.meter .m-MAYBE, .swatch.m-MAYBE { background: var(--maybe); }
+.meter .nofix, .swatch.nofix { background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--surface) 3px 5px); }
+.bar-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0 20px 14px; list-style: none; font-size: 12px; color: var(--muted); }
+.bar-legend li { display: flex; align-items: center; gap: 6px; }
+.swatch { display: inline-block; width: 18px; height: 8px; border-radius: 2px; flex: none; }
+.swatch.m-CRITICAL { background-color: var(--crit); } .swatch.m-HIGH { background-color: var(--high); }
+.swatch.m-MEDIUM { background-color: var(--med); } .swatch.m-LOW { background-color: var(--low); }
+.swatch.m-TIDY { background: var(--tidy); } .swatch.m-OK { background: var(--ok); opacity: 0.55; }
