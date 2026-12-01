@@ -68,7 +68,7 @@ document.addEventListener("alpine:init", () => {
       return "Wahrscheinlichkeit einer Ausnutzung in den nächsten 30 Tagen (" + t.epss.cve + "). Höher als bei "
         + Math.round(t.epss.percentile * 100) + " % aller bewerteten CVEs. Stand " + V.day(t.epss.date) + ".";
     },
-    expText(o) { return EXP[o.exposure] + (o.ports.length ? ": " + o.ports.join(", ") : ""); },
+    expText(o) { return o.shielded ? "lauscht, Firewall sperrt" : EXP[o.exposure]; },
     expTitle(o) {
       return {
         network: "Ein Prozess, der das Paket geladen hat, lauscht auf einer Adresse, die nicht nur lokal ist.",
@@ -76,7 +76,39 @@ document.addEventListener("alpine:init", () => {
         running: "Ein laufender Prozess hat Dateien des Pakets geladen; er lauscht auf keinem Port.",
         idle: "Kein laufender Prozess hat Dateien des Pakets geladen.",
         unknown: "Nicht geprüft: Scan ohne root, kein dpkg, Docker-Image oder noch kein Scan seit dem Update.",
+        shielded: "",
       }[o.exposure];
+    },
+    hostIp(o, k) { return k.scope.kind === "any" && o.host_ip ? " (Host " + o.host_ip + ")" : ""; },
+    fwText(k) {
+      const f = k.firewall;
+      if (!f) return "";
+      if (f.state === "restricted") return "Firewall: nur von " + f.allowed.map((a) => a.source).join(", ");
+      return {
+        open: "Firewall: offen für alle", blocked: "Firewall: gesperrt", none: "keine Firewall aktiv",
+        unknown: "Firewall: unbekannt",
+      }[f.state] || "";
+    },
+    fwTitle(k) {
+      const f = k.firewall;
+      if (!f) return "Lauscht nur auf der Loopback-Adresse; von aussen nicht erreichbar.";
+      return [...f.allowed.map((a) => "Erlaubt: " + a.rule), ...f.notes].join("\n");
+    },
+    // Measures already in place: Proxmox firewall rules that limit or block a listening port
+    done(t) {
+      const out = [];
+      for (const o of t.occurrences) {
+        for (const k of o.sockets || []) {
+          const f = k.firewall;
+          if (!f) continue;
+          const where = o.host.name + ", " + k.proto + "/" + k.port;
+          if (f.state === "restricted") out.push(where + ": Firewall erlaubt nur " + f.allowed.map((a) => a.source + " (" + a.rule + ")").join("; "));
+          if (f.state === "blocked") out.push(where + ": Firewall sperrt den Zugriff von aussen");
+        }
+        if (o.sockets && o.sockets.length && o.sockets.every((k) => !k.firewall))
+          out.push(o.host.name + ": lauscht nur lokal (" + o.sockets.map((k) => k.proto + "/" + k.port).join(", ") + ")");
+      }
+      return [...new Set(out)];
     },
     // Next steps derived from the findings themselves (no invented workarounds)
     steps(t) {
@@ -84,8 +116,14 @@ document.addEventListener("alpine:init", () => {
       const fixed = t.occurrences.filter((o) => o.fix);
       if (fixed.length) out.push("Update installieren: behoben in " + [...new Set(fixed.map((o) => o.fixed_version).filter(Boolean))].join(", ") + ".");
       else out.push("Noch kein Update der Distribution; die Lücke bleibt bis dahin offen.");
-      const net = t.occurrences.filter((o) => o.exposure === "network");
-      if (net.length) out.push("Bis zum Update: Zugriff auf " + [...new Set(net.flatMap((o) => o.ports))].join(", ") + " per Firewall auf vertrauenswürdige Netze beschränken.");
+      const openSocks = [];
+      for (const o of t.occurrences) for (const k of o.sockets || []) {
+        if (k.firewall && ["open", "none", "unknown"].includes(k.firewall.state)) openSocks.push(o.host.name + " " + k.proto + "/" + k.port);
+      }
+      if (openSocks.length) out.push("Bis zum Update: " + [...new Set(openSocks)].join(", ") + " per Firewall auf die nötigen Quellen beschränken (z. B. nur Zoraxy), oder den Dienst nur auf der Adresse lauschen lassen, die er braucht.");
+      const anyAddr = [];
+      for (const o of t.occurrences) for (const k of o.sockets || []) if (k.scope.kind === "any" && k.firewall && k.firewall.state === "restricted") anyAddr.push(o.host.name + " " + k.proto + "/" + k.port);
+      if (anyAddr.length) out.push("Zusätzlich möglich: " + [...new Set(anyAddr)].join(", ") + " lauscht auf allen Adressen; wenn nur ein Proxy zugreift, reicht oft eine Adresse.");
       const idle = t.occurrences.filter((o) => o.exposure === "idle");
       if (idle.length) out.push("Auf " + idle.map((o) => o.host.name).join(", ") + " nutzt kein laufender Prozess das Paket. Wenn es nicht gebraucht wird, entfernen.");
       return out;
