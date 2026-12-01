@@ -85,9 +85,9 @@ async def trigger_cve_sync(
 ):
     """Trigger CVE sync (+ re-match) for all enabled sources or one specific source."""
     from vigilance.core.scheduler import _spawn, run_pipeline
-    from vigilance.cve.sync import ALL_SOURCES
+    from vigilance.cve.sync import LISTED_SOURCES
 
-    if source and source not in ALL_SOURCES:
+    if source and source not in LISTED_SOURCES:
         raise HTTPException(status_code=400, detail=f"Unknown source: {source}")
 
     async def run() -> None:
@@ -111,16 +111,18 @@ class SourceSwitch(BaseModel):
 async def list_sources(db: AsyncSession = Depends(get_db), _: Optional[User] = Depends(get_current_user_optional)):
     """All CVE sources with on/off state and the last sync."""
     from vigilance.core.runtime_settings import SOURCE_OVERRIDES
-    from vigilance.cve.sync import ALL_SOURCES, _source_enabled
+    from vigilance.cve.sync import LISTED_SOURCES, _source_enabled
+    from vigilance.cve.threat import INTEL_SOURCES
     status = {s.source: s for s in await crud.get_all_sync_status(db)}
     out = []
-    for src in ALL_SOURCES:
+    for src in LISTED_SOURCES:
         st = status.get(src)
         out.append({
             "source": src, "enabled": _source_enabled(src), "origin": "ui" if src in SOURCE_OVERRIDES else "config",
             "status": st.status if st else None, "entries_count": st.entries_count if st else 0,
             "last_success_at": st.last_success_at.isoformat() + "Z" if st and st.last_success_at else None,
             "error_message": st.error_message if st else None,
+            "kind": "intel" if src in INTEL_SOURCES else "advisories",
         })
     return out
 
@@ -133,11 +135,12 @@ async def switch_source(source: str, body: SourceSwitch, db: AsyncSession = Depe
     from vigilance.core import runtime_settings as rs
     from vigilance.core import scheduler as sched
     from vigilance.cve.findings import set_source_findings_hidden
-    from vigilance.cve.sync import ALL_SOURCES
-    if source not in ALL_SOURCES:
+    from vigilance.cve.sync import ALL_SOURCES, LISTED_SOURCES
+    if source not in LISTED_SOURCES:
         raise HTTPException(status_code=404, detail="Unbekannte Quelle")
     await rs.set_source_enabled(db, source, body.enabled)
-    changed = await set_source_findings_hidden(db, source, hidden=not body.enabled)
+    # KEV / EPSS only rank findings; switching them off hides nothing
+    changed = await set_source_findings_hidden(db, source, hidden=not body.enabled) if source in ALL_SOURCES else 0
     await db.commit()
     result = {"source": source, "enabled": body.enabled, "hidden": 0, "restored": 0, "sync_started": False}
     if body.enabled:

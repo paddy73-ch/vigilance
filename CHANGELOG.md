@@ -5,6 +5,23 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.23.0 – 2026-12-01
+
+### Neu
+- **Seite Bedrohung** (`/threats`, im Menü „Bedrohung“): ordnet die offenen Lücken nach realem Risiko in
+  vier Stufen (Akut, Hoch, Mittel, Gering), mit Begründung, betroffenen Hosts, ob das Paket dort im
+  Einsatz ist, dem Workaround aus der Meldung (falls vorhanden) und den nächsten Schritten.
+- **Quellen CISA KEV und FIRST EPSS**: angegriffene Lücken und die Wahrscheinlichkeit einer Ausnutzung;
+  unter Quellen schaltbar, standardmässig an. Sie bringen keine Befunde, nur die Einstufung.
+- **Einsatzprüfung beim Scan** (nur lesend): welche Pakete laufende Prozesse geladen haben und welche
+  davon auf einem Port lauschen (`/proc/*/maps`, `dpkg-query -S`, `ss`). Prozesse in Docker-Containern
+  werden übersprungen.
+- Lücken, die Debian als unwichtig einstuft, gelten als gering; bei CISA gelistete sinken nur um eine
+  Stufe.
+
+### Datenbank
+- Migration `009_threat_intel`: Tabellen `kev_entries` und `epss_scores`.
+
 ### Dokumentation
 - README auf den Stand von 0.20.3 gebracht: Zugang über `pct exec`, Architekturbild, paralleler Scan,
   gelöschte Gäste, Windows/HAOS, Snapshot vor Aktionen, Aufräumen (alte Header, Compiler) samt violettem

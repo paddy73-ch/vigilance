@@ -28,6 +28,9 @@ The web UI is in German; this README and the code are in English.
 - **Advisory sources**: OSV.dev (Debian, Ubuntu, Alpine, Go modules), GitHub Security Advisories, the
   Tailscale security bulletins; optionally NVD, the Debian and the Ubuntu security trackers. Each source
   can be switched on and off in the UI.
+- **Real threat ranking**: open findings ranked by evidence of attacks (CISA KEV), the predicted
+  chance of exploitation (FIRST EPSS), severity and whether a running process uses the package or
+  listens on a port. Workarounds are shown where an advisory has a section for them.
 - **Version comparison** by the rules of each ecosystem (dpkg, SemVer, Docker tags).
 - **Per host what to do**: update commands for fixes that are in the host's package sources, removal of
   old packages left over from a release upgrade (with a read-only removal check), kernel packages in
@@ -276,6 +279,9 @@ docker compose exec -u vigilance vigilance vigilance <command>
   <img src="docs/images/cves-light.png" alt="Schwachstellen nach CVE: offene Lücken mit Fix, sortiert nach Schwere und CVSS, mit Paket, Anzahl Hosts und Fix-Version" width="100%">
 </picture>
 
+- **Bedrohung** (`/threats`): the open vulnerabilities that are a real threat, in four levels (Akut, Hoch,
+  Mittel, Gering), each with the reasons, the hosts and whether the package is in use there (listening
+  on a port, loaded, not loaded), the advisory's workaround if it has one, and what to do next.
 - **Verwaltung** (`/admin/…`): Quellen (sources on/off), Ausnahmen, Aktionen (log), Einstellungen
   (schedule with the clock, API token, Gotify, access to the containers, SSH key) and Grenzen
   (limitations). „Behoben in 7 Tagen“ on the overview opens a log of all fixes.
@@ -298,6 +304,34 @@ Before suggesting a removal, each scan runs a read-only check on the host
 - ELF files under `/usr/local` and `/opt` that reference one of its sonames
 - `apt-cache policy`: whether the version is still in a package source, i.e. whether the removal can be
   undone
+
+### Threat ranking
+
+Two extra sources, both on by default and switchable under Quellen, add no findings; they only rank
+the open ones on the threat page:
+
+- **CISA KEV** (Known Exploited Vulnerabilities, `known_exploited_vulnerabilities.json`): CVEs with
+  evidence of exploitation in the wild. The whole catalogue is stored (about 2000 entries).
+- **FIRST EPSS** (`epss_scores-current.csv.gz`, about 3 MB): the daily probability that a CVE is
+  exploited within 30 days. Only scores for CVEs Vigilance has advisories for are stored; it is fetched
+  at most every 12 hours.
+
+Each scan of a Debian/Ubuntu host also checks which packages are in use (read-only,
+`vigilance/discovery/exposure.py`): the files mapped by running processes (`/proc/*/maps`) are looked
+up with `dpkg-query -S`, and `ss -ltnup` gives the processes that listen on a port. Processes in Docker
+containers (another root directory) are skipped. This needs root; containers reached with `pct exec`
+are scanned as root, a host scanned as an unprivileged user shows "unbekannt".
+
+| Level | When |
+|---|---|
+| Akut | in KEV and the package is loaded (or that cannot be determined) |
+| Hoch | in KEV but not loaded; EPSS ≥ 10 % and loaded; critical and listening on a non-loopback address |
+| Mittel | EPSS ≥ 1 % and loaded; high or critical and loaded |
+| Gering | everything else |
+
+If Debian rates a vulnerability "unimportant", it counts as Gering; a KEV entry only drops one level.
+Workarounds come from the "Workarounds"/"Mitigation" section of an advisory (GitHub advisories); if there
+is none, the page says so instead of making one up.
 
 ### Actions
 

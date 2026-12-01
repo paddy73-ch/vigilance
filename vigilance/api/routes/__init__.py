@@ -11,6 +11,7 @@ from vigilance.api.routes import (
     auth,
     views,
     actions,
+    threats,
 )
 
 api_router = APIRouter()
@@ -25,3 +26,4 @@ api_router.include_router(settings.router, prefix="/api", tags=["settings"])
 api_router.include_router(auth.router, prefix="/api", tags=["auth"])
 api_router.include_router(views.router, prefix="/api", tags=["views"])
 api_router.include_router(actions.router, prefix="/api", tags=["actions"])
+api_router.include_router(threats.router, prefix="/api", tags=["threats"])

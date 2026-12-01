@@ -435,3 +435,37 @@ async def test_fixes_log(client, any_engine):
     assert gone["how"] == "removed" and gone["to_version"] is None
     r = (await client.get(f"/api/fixes?days=0&host_id={dev}")).json()
     assert {x["host"]["name"] for x in r["entries"]} == {"dev"}  # host filter
+
+
+@pytest.mark.asyncio
+async def test_threats_ranking(client, any_engine):
+    from datetime import date
+    from sqlalchemy import select
+    from vigilance.database.models import CVEEntry, EpssScore, Inventory, KevEntry
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as db:
+        db.add(KevEntry(cve_id="CVE-2026-2001", date_added=date(2026, 11, 2), ransomware="Known",
+                        required_action="Apply updates per vendor instructions."))
+        db.add(EpssScore(cve_id="CVE-2024-52533", score=0.2, percentile=0.97, score_date=date(2026, 11, 30)))
+        inv = await db.get(Inventory, client.hosts["adguard"].id)
+        inv.removal_check = json.dumps({"exposure": {
+            "supported": True, "root": True, "running": ["curl", "libglib2.0-0", "libcurl4t64"],
+            "listening": {"curl": [{"proto": "tcp", "port": "443", "local": "0.0.0.0:443", "process": "curl", "loopback": False}]}}})
+        c3 = (await db.execute(select(CVEEntry).where(CVEEntry.cve_id == "DEBIAN-CVE-2026-3001"))).scalar_one()
+        c3.description = "Overflow.\n\n### Workarounds\nDisable the feature in the config.\n\n### References\n- x"
+        await db.commit()
+
+    d = (await client.get("/api/threats")).json()
+    by = {t["key"]: t for t in d["items"]}
+    assert d["counts"] == {"acute": 1, "high": 1, "medium": 1, "low": 0}
+    assert [t["key"] for t in d["items"]] == ["CVE-2026-2001", "CVE-2024-52533", "CVE-2026-3001"]
+    acute = by["CVE-2026-2001"]
+    assert acute["level"] == "acute" and acute["kev"]["ransomware"] == "Known" and acute["exposure"] == "network"
+    occ = {o["host"]["name"]: o for o in acute["occurrences"]}
+    assert occ["adguard"]["exposure"] == "network" and occ["adguard"]["ports"] == ["tcp/443 curl"]
+    assert occ["dev"]["exposure"] == "unknown"  # no exposure check stored for dev
+    assert by["CVE-2024-52533"]["level"] == "high" and by["CVE-2024-52533"]["epss"]["score"] == 0.2
+    assert by["CVE-2026-3001"]["level"] == "medium"
+    assert by["CVE-2026-3001"]["workaround"] == {"text": "Disable the feature in the config.", "source": "OSV"}
+    assert by["CVE-2026-2001"]["workaround"] is None
+    assert d["exposure"] == {"hosts": 2, "checked": 1, "partial": []}

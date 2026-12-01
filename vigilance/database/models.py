@@ -254,3 +254,26 @@ class ActionRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+
+class KevEntry(Base):
+    """CISA Known Exploited Vulnerabilities: CVEs attacked in the wild (whole catalogue, ~2000 rows)."""
+    __tablename__ = "kev_entries"
+
+    cve_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    date_added: Mapped[Optional[date]] = mapped_column(Date)
+    due_date: Mapped[Optional[date]] = mapped_column(Date)
+    ransomware: Mapped[Optional[str]] = mapped_column(String(16))  # Known / Unknown
+    name: Mapped[Optional[str]] = mapped_column(String(512))
+    required_action: Mapped[Optional[str]] = mapped_column(Text)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+
+
+class EpssScore(Base):
+    """FIRST EPSS: probability of exploitation in the next 30 days. Only CVEs Vigilance knows are kept."""
+    __tablename__ = "epss_scores"
+
+    cve_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    score: Mapped[float] = mapped_column(nullable=False)
+    percentile: Mapped[float] = mapped_column(nullable=False)
+    score_date: Mapped[Optional[date]] = mapped_column(Date)

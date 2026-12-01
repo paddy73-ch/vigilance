@@ -59,9 +59,10 @@ sichtbar, solange eine davon eingeschaltet ist.
 
 ## Ob eine Lücke im Einzelfall zutrifft
 
-- **Konfiguration und Nutzung:** Vigilance sieht nur, dass eine betroffene Version installiert ist. Ob
-  der Dienst läuft, von aussen erreichbar ist oder die betroffene Funktion überhaupt genutzt wird, sieht
-  es nicht. Beispiel: Ein Tailscale-Bulletin zu Serve, SSH oder Funnel wird gemeldet, auch wenn diese
+- **Konfiguration und Nutzung:** Die Befunde beruhen darauf, dass eine betroffene Version installiert
+  ist. Die Seite Bedrohung zeigt zusätzlich, ob ein laufender Prozess das Paket geladen hat und ob er auf
+  einem Port lauscht. Ob die betroffene Funktion genutzt wird oder eine Firewall den Port sperrt, sieht
+  Vigilance nicht. Beispiel: Ein Tailscale-Bulletin zu Serve, SSH oder Funnel wird gemeldet, auch wenn diese
   Funktion auf dem Host nicht aktiv ist.
 - **Betriebssystem:** Alle gescannten Hosts laufen unter Linux. Meldungen, die laut Daten nur andere
   Systeme betreffen, stehen unter „Nicht betroffen“. Das klappt nur, wenn die Daten das Betriebssystem
@@ -75,6 +76,23 @@ sichtbar, solange eine davon eingeschaltet ist.
 - **Schwere:** Vigilance übernimmt die Bewertung aus den Daten (CVSS, sonst Debian-Dringlichkeit) und
   passt sie nicht an deine Umgebung an. Viele neue Meldungen haben noch keine Bewertung („Ohne Bewertung“).
 - **„Debian: unwichtig“** ist die Einschätzung des Debian-Sicherheitsteams, nicht von Vigilance.
+
+## Bedrohung (KEV, EPSS, Einsatz)
+
+- **KEV** listet nur Lücken, bei denen CISA Angriffe belegt hat; fehlt eine Lücke dort, heisst das nicht,
+  dass sie nicht angegriffen wird. Der Katalog richtet sich nach US-Behörden und deckt vor allem Produkte
+  von Herstellern ab, weniger einzelne Linux-Bibliotheken.
+- **EPSS** ist eine Schätzung (Wahrscheinlichkeit einer Ausnutzung in den nächsten 30 Tagen), keine
+  Gewissheit. Neue CVEs haben oft noch keinen Wert.
+- **Im Einsatz** ist eine Momentaufnahme beim Scan: Ein Paket, das gerade kein Prozess geladen hat, kann
+  später gestartet werden (Cron, Timer, manuell). Programme in Skriptsprachen zählen über ihren
+  Interpreter (z. B. `python3.13`), nicht über die einzelnen Module.
+- Prozesse in Docker-Containern werden nicht zugeordnet; Befunde aus Docker-Images stehen als „unbekannt“.
+- Ohne root (z. B. der Proxmox-Host, gescannt als `vigilance-scan`) sieht der Scan fremde Prozesse nicht;
+  diese Hosts stehen als „unbekannt“.
+- **Workarounds** zeigt Vigilance nur, wenn eine Meldung einen Abschnitt dafür hat (meist GitHub
+  Advisories). Debian-Meldungen haben keinen. Die übrigen Hinweise (Update, Port sperren, unbenutztes Paket
+  entfernen) leitet die Seite aus den Befunden ab.
 
 ## Tailscale Security Bulletins
 

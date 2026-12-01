@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block page_script %}<script defer src="/static/js/drawer.js?v={{ asset_version }}"></script><script defer src="/static/js/pages/threats.js?v={{ asset_version }}"></script>{% endblock %}
+{% block content %}
+<div x-data="threatsPage" x-cloak @vigilance-changed.window="load()">
+  <div class="page-head">
+    <div><h1>Reale Bedrohung</h1><p class="muted" x-text="summary()"></p></div>
+  </div>
+
+  <div class="status-strip threat-strip" x-show="data">
+    <span><span class="dot" :class="{ bad: !srcOk('kev') }"></span><span x-text="srcText('kev')"></span></span>
+    <span><span class="dot" :class="{ bad: !srcOk('epss') }"></span><span x-text="srcText('epss')"></span></span>
+    <span><span class="dot" :class="{ bad: exposureGap() }"></span><span x-text="exposureText()" :title="exposureTitle()"></span></span>
+  </div>
+
+  <section class="panel">
+    <div class="filters">
+      <div class="seg" role="group" aria-label="Stufe">
+        <template x-for="l in LEVELS" :key="l">
+          <button :aria-pressed="shown[l]" @click="toggle(l)">
+            <span x-text="LEVEL_NAME[l]"></span> <span class="faint" x-text="data ? data.counts[l] : ''"></span>
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <template x-if="data && !visible().length">
+      <div class="empty"><h3 x-text="emptyTitle()"></h3>
+        <p>Keine offene Lücke ist bei CISA als angegriffen gelistet, hat eine hohe EPSS-Wahrscheinlichkeit oder betrifft einen Dienst, der lauscht. Unter <a href="/vulnerabilities">Schwachstellen</a> stehen weiterhin alle Befunde.</p></div>
+    </template>
+
+    <ol class="threat-list">
+      <template x-for="t in visible()" :key="t.key">
+        <li class="threat" :class="'lvl-' + t.level">
+          <div class="threat-head">
+            <span class="lvl" :class="'lvl-' + t.level" x-text="LEVEL_NAME[t.level]"></span>
+            <button class="linklike threat-id" @click="$dispatch('open-vuln', { id: t.entry_id })" x-text="t.key"></button>
+            <span class="sev" :class="'sev-' + t.severity" x-text="V.sevLabel(t.severity) + (t.cvss ? ' ' + t.cvss.toFixed(1) : '')"></span>
+            <span class="tag tag-crit" x-show="t.kev" :title="kevTitle(t)" x-text="'CISA KEV seit ' + V.day(t.kev && t.kev.date_added)"></span>
+            <span class="tag tag-crit" x-show="t.kev && t.kev.ransomware === 'Known'">Ransomware</span>
+            <span class="tag" :class="{ 'tag-remove': t.epss && t.epss.score >= 0.1 }" x-show="t.epss" :title="epssTitle(t)" x-text="epssText(t)"></span>
+            <span class="tag tag-ok" x-show="t.fix">Fix verfügbar</span>
+          </div>
+          <p class="threat-title" x-text="titleOf(t)" x-show="titleOf(t)"></p>
+          <p class="faint threat-why" x-text="'Warum diese Stufe: ' + t.reasons.join(', ') + '.'"></p>
+
+          <table class="rows threat-hosts">
+            <thead><tr><th>Host</th><th>Paket</th><th>Im Einsatz</th><th>Update</th></tr></thead>
+            <tbody>
+              <template x-for="o in occ(t)" :key="o.host.id + '-' + o.package">
+                <tr>
+                  <td data-label="Host"><a :href="'/hosts/' + o.host.id" x-text="o.host.name"></a> <span class="faint" x-text="V.hostLabel(o.host)"></span></td>
+                  <td data-label="Paket"><span class="pkg" x-text="o.package"></span> <span class="faint" x-text="o.version"></span></td>
+                  <td data-label="Im Einsatz"><span class="exp" :class="'exp-' + o.exposure" x-text="expText(o)" :title="expTitle(o)"></span></td>
+                  <td data-label="Update" x-text="o.fix ? (o.fixed_version || 'ja') : 'noch keiner'" :class="{ faint: !o.fix }"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+          <button class="btn btn-sm threat-more" x-show="t.occurrences.length > MAX_ROWS" @click="more[t.key] = !more[t.key]"
+                  x-text="more[t.key] ? 'Weniger zeigen' : 'Alle ' + t.occurrences.length + ' Hosts zeigen'"></button>
+
+          <div class="threat-help">
+            <template x-if="t.workaround">
+              <div>
+                <h4>Workaround laut <span x-text="t.workaround.source"></span></h4>
+                <p class="workaround" x-text="t.workaround.text"></p>
+              </div>
+            </template>
+            <template x-if="!t.workaround">
+              <p class="faint">Die Meldungen nennen keinen Workaround.</p>
+            </template>
+            <template x-if="t.kev && t.kev.required_action">
+              <details class="faint"><summary>Vorgabe von CISA (für US-Behörden)</summary><p x-text="t.kev.required_action"></p></details>
+            </template>
+            <ul class="threat-steps">
+              <template x-for="s in steps(t)" :key="s"><li x-text="s"></li></template>
+            </ul>
+          </div>
+        </li>
+      </template>
+    </ol>
+  </section>
+
+  <section class="panel threat-legend">
+    <div class="panel-head"><h2>So wird eingestuft</h2></div>
+    <dl>
+      <dt><span class="lvl lvl-acute">Akut</span></dt>
+      <dd>Bei CISA als aktiv angegriffen gelistet (KEV), und ein laufender Prozess nutzt das Paket, oder ob er es nutzt, lässt sich nicht feststellen.</dd>
+      <dt><span class="lvl lvl-high">Hoch</span></dt>
+      <dd>Bei CISA gelistet, aber nicht geladen; oder EPSS ab 10 % und geladen; oder kritisch und über das Netz erreichbar.</dd>
+      <dt><span class="lvl lvl-medium">Mittel</span></dt>
+      <dd>EPSS ab 1 % und geladen; oder hoch/kritisch und von einem laufenden Prozess genutzt.</dd>
+      <dt><span class="lvl lvl-low">Gering</span></dt>
+      <dd>Alles andere, etwa Pakete, die kein laufender Prozess lädt. Stuft Debian eine Lücke als unwichtig ein, gilt sie als gering; ist sie bei CISA gelistet, sinkt sie nur um eine Stufe.</dd>
+    </dl>
+    <p class="muted threat-note">EPSS schätzt die Wahrscheinlichkeit, dass eine Lücke in den nächsten 30 Tagen ausgenutzt wird. „Im Einsatz“ prüft der Scan über die Dateien, die laufende Prozesse geladen haben, und die offenen Ports (<code>ss</code>); dafür braucht er root. Ein Paket, das gerade nicht geladen ist, kann bei Bedarf trotzdem gestartet werden.</p>
+  </section>
+</div>
+{% endblock %}

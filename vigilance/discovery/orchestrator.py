@@ -30,6 +30,7 @@ from vigilance.discovery.ssh import AUTH_REJECTED, DEFAULT_KEY_PATH, DEFAULT_KNO
 from vigilance.discovery import access, keyinstall
 from vigilance.discovery.osinfo import probe_os
 from vigilance.discovery.sshkey import ensure_ssh_key
+from vigilance.discovery.exposure import check_exposure
 from vigilance.discovery.removal import (check_build_tools, check_kernels, check_removal, check_upgrades,
                                         dumps as dump_removal, obsolete_binaries, orphan_headers)
 
@@ -437,6 +438,10 @@ class DiscoveryOrchestrator:
                     # containers: kernel headers are part of the kernel check above
                     old = orphan_headers(packages) if inv_type != "lxc" else []
                     check["build"] = await check_build_tools(host, port, user, key_path, known_hosts, old)
+                    try:  # which packages running processes use (threat page)
+                        check["exposure"] = await check_exposure(host, port, user, key_path, known_hosts)
+                    except Exception as exc:
+                        logger.warning("Exposure check on %s failed: %s", host, exc)
                 data["removal"] = check
                 if any(p.manager == "dpkg" for p in packages):
                     data["upgrades"] = await check_upgrades(host, port, user, key_path, known_hosts)

@@ -1,0 +1,164 @@
+"""Threat page: which open vulnerabilities are a real threat?
+
+Ranks open findings by evidence of attacks (CISA KEV), predicted exploitation (FIRST EPSS),
+severity and whether the vulnerable package is in use (running / listening on a port, from the
+scan's exposure check). Workarounds are only shown where an advisory has a section for them.
+"""
+
+import json
+from collections import defaultdict
+from typing import Dict, List, Optional
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from vigilance.api.deps import get_current_user_optional, get_db
+from vigilance.core.security import User
+from vigilance.cve.advisories import SEVERITY_RANK, cves_of, vuln_key
+from vigilance.cve.threat import LEVELS, debian_unimportant, extract_workaround, load_intel, threat_level
+from vigilance.database import crud
+from vigilance.database.models import CVEEntry, DiscoveredTool, Inventory, VulnerabilityFinding
+from vigilance.discovery.exposure import package_exposure
+
+router = APIRouter()
+
+F, T, C, I = VulnerabilityFinding, DiscoveredTool, CVEEntry, Inventory
+EXPOSURE_ORDER = {"network": 0, "local": 1, "running": 2, "unknown": 3, "idle": 4}
+LEVEL_ORDER = {lvl: i for i, lvl in enumerate(LEVELS)}
+SOURCE_LABEL = {"ghsa": "GitHub Advisory", "osv": "OSV", "nvd": "NVD", "debian": "Debian", "ubuntu": "Ubuntu",
+                "tailscale": "Tailscale"}
+
+
+def _exposure_of(check_json: Optional[str]) -> Optional[dict]:
+    try:
+        return (json.loads(check_json) or {}).get("exposure") if check_json else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _iso(d) -> Optional[str]:
+    return d.isoformat() if d else None
+
+
+@router.get("/threats")
+async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(get_db),
+                  _: Optional[User] = Depends(get_current_user_optional)):
+    rows = (await db.execute(
+        select(F.fix_available, F.fixed_version, F.urgency, T.inventory_id, T.tool_name, T.source_type,
+               func.coalesce(T.source_name, T.tool_name).label("pkg"),
+               func.coalesce(T.source_version, T.detected_version).label("version"),
+               C.id.label("entry_id"), C.cve_id, C.upstream_ids, C.title, C.severity, C.cvss_score)
+        .select_from(F).join(T, T.id == F.discovered_tool_id).join(C, C.id == F.cve_entry_id)
+        .where(F.status == "open", T.removed_at.is_(None))
+    )).all()
+
+    hosts = {i.id: i for i in (await db.execute(
+        select(I).where(I.id.in_({r.inventory_id for r in rows} or {0})))).scalars()}
+    exposure = {hid: _exposure_of(h.removal_check) for hid, h in hosts.items()}
+
+    groups: Dict[str, dict] = {}
+    for r in rows:
+        key = vuln_key(r.cve_id, r.upstream_ids) or r.cve_id
+        g = groups.get(key)
+        if g is None:
+            g = groups[key] = {"key": key, "cves": set(), "entries": set(), "entry_id": r.entry_id,
+                               "title": r.title, "severity": "NONE", "cvss": None, "urgencies": set(),
+                               "occ": {}}
+        g["cves"].update(cves_of(r.cve_id, r.upstream_ids) or ([key] if key.startswith("CVE-") else []))
+        g["entries"].add(r.entry_id)
+        sev = (r.severity or "NONE").upper()
+        if SEVERITY_RANK.get(sev, 0) > SEVERITY_RANK.get(g["severity"], 0):
+            g["severity"], g["entry_id"], g["title"] = sev, r.entry_id, r.title or g["title"]
+        if r.cvss_score and (g["cvss"] or 0) < r.cvss_score:
+            g["cvss"] = r.cvss_score
+        g["title"] = g["title"] or r.title
+        g["urgencies"].add(r.urgency or "")
+        exp = "unknown" if r.source_type != "ssh_pkg" else package_exposure(exposure.get(r.inventory_id), r.tool_name)
+        okey = (r.inventory_id, r.pkg)
+        o = g["occ"].get(okey)
+        if o is None:
+            h = hosts.get(r.inventory_id)
+            o = g["occ"][okey] = {"host": {"id": r.inventory_id, "name": h.name if h else "?",
+                                           "type": h.type if h else None, "vmid": h.vmid if h else None},
+                                  "package": r.pkg, "version": r.version, "binaries": set(), "exposure": exp,
+                                  "fix": False, "fixed_version": None, "ports": []}
+        o["binaries"].add(r.tool_name)
+        if EXPOSURE_ORDER[exp] < EXPOSURE_ORDER[o["exposure"]]:
+            o["exposure"] = exp
+        if r.fix_available:
+            o["fix"], o["fixed_version"] = True, r.fixed_version or o["fixed_version"]
+        if exp in ("network", "local"):
+            socks = ((exposure.get(r.inventory_id) or {}).get("listening") or {}).get(r.tool_name) or []
+            for s in socks:
+                label = f"{s.get('proto')}/{s.get('port')} {s.get('process') or ''}".strip()
+                if label not in o["ports"]:
+                    o["ports"].append(label)
+
+    kev, epss = await load_intel(db, {c for g in groups.values() for c in g["cves"]})
+
+    items, counts = [], {lvl: 0 for lvl in LEVELS}
+    for g in groups.values():
+        k = next((kev[c] for c in sorted(g["cves"]) if c in kev), None)
+        e = max((epss[c] for c in g["cves"] if c in epss), key=lambda s: s.score, default=None)
+        occ = sorted(g["occ"].values(), key=lambda o: (EXPOSURE_ORDER[o["exposure"]], o["host"]["name"]))
+        best = occ[0]["exposure"] if occ else "unknown"
+        level, reasons = threat_level(kev=k is not None, epss=e.score if e else None,
+                                      severity=g["severity"], exposure=best)
+        if g["urgencies"] == {"unimportant"}:
+            level = debian_unimportant(level, k is not None)
+            reasons.append("Debian stuft die Lücke als unwichtig ein")
+        counts[level] += 1
+        if level == "low" and not include_low:
+            continue
+        for o in occ:
+            o["binaries"] = sorted(o["binaries"])
+        items.append({
+            "key": g["key"], "cves": sorted(g["cves"]), "entry_id": g["entry_id"], "title": g["title"],
+            "severity": g["severity"], "cvss": g["cvss"], "level": level, "reasons": reasons,
+            "exposure": best,
+            "kev": {"date_added": _iso(k.date_added), "due_date": _iso(k.due_date), "ransomware": k.ransomware,
+                    "name": k.name, "required_action": k.required_action} if k else None,
+            "epss": {"score": e.score, "percentile": e.percentile, "date": _iso(e.score_date), "cve": e.cve_id} if e else None,
+            "fix": any(o["fix"] for o in occ), "occurrences": occ, "_entries": g["entries"],
+        })
+
+    # Workarounds: only from advisories that have such a section (GitHub advisories, Markdown)
+    entry_ids = {i for it in items for i in it["_entries"]}
+    texts: Dict[int, tuple] = {}
+    if entry_ids:
+        for cid, src, desc in (await db.execute(
+                select(C.id, C.source, C.description).where(
+                    C.id.in_(entry_ids),
+                    or_(C.description.ilike("%workaround%"), C.description.ilike("%mitigation%"))))).all():
+            texts[cid] = (src, desc)
+    for it in items:
+        it["workaround"] = None
+        for cid in sorted(it.pop("_entries")):
+            if cid in texts:
+                text = extract_workaround(texts[cid][1])
+                if text:
+                    it["workaround"] = {"text": text, "source": SOURCE_LABEL.get(texts[cid][0], texts[cid][0])}
+                    break
+
+    items.sort(key=lambda it: (LEVEL_ORDER[it["level"]], it["kev"] is None, -(it["epss"] or {}).get("score", 0),
+                               -SEVERITY_RANK.get(it["severity"], 0), EXPOSURE_ORDER[it["exposure"]], it["key"]))
+
+    status = {s.source: s for s in await crud.get_all_sync_status(db)}
+
+    def src(name):
+        s = status.get(name)
+        return {"status": s.status if s else None, "entries": s.entries_count if s else 0,
+                "last_success_at": s.last_success_at.isoformat() + "Z" if s and s.last_success_at else None,
+                "note": s.error_message if s else None}
+
+    checked = [h for h in hosts.values() if exposure.get(h.id)]
+    return {
+        "counts": counts, "items": items,
+        "sources": {"kev": src("kev"), "epss": src("epss")},
+        "exposure": {
+            "hosts": len(hosts),
+            "checked": sum(1 for h in checked if exposure[h.id].get("supported") and exposure[h.id].get("root")),
+            "partial": sorted(h.name for h in checked if exposure[h.id].get("supported") and not exposure[h.id].get("root")),
+        },
+    }

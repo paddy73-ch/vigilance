@@ -29,6 +29,10 @@ from vigilance.database.models import CVEEntry, DiscoveredTool
 logger = logging.getLogger(__name__)
 
 ALL_SOURCES = ("osv", "ghsa", "tailscale", "nvd", "debian", "ubuntu")
+# Threat intelligence: no advisories of their own, only rank open findings (cve/threat.py)
+from vigilance.cve.threat import INTEL_SOURCES  # noqa: E402
+LISTED_SOURCES = ALL_SOURCES + INTEL_SOURCES
+EPSS_MIN_AGE = timedelta(hours=12)  # EPSS is published once a day
 MAX_INDIVIDUAL_NOTIFICATIONS = 20
 
 
@@ -36,6 +40,9 @@ def _source_enabled(source: str) -> bool:
     from vigilance.core.runtime_settings import SOURCE_OVERRIDES
     if source in SOURCE_OVERRIDES:  # switched in the UI
         return SOURCE_OVERRIDES[source]
+    if source in INTEL_SOURCES:
+        cfg = getattr(settings.cve_sync, source, None) if settings.cve_sync else None
+        return bool((cfg or {}).get("enabled", True))
     if source == "tailscale":
         # Vendor source: on unless switched off; only queried when the package is installed
         cfg = getattr(settings.cve_sync, "tailscale", None) if settings.cve_sync else None
@@ -96,13 +103,14 @@ class CVESyncOrchestrator:
         from vigilance.core.runtime_settings import load_source_overrides
         await load_source_overrides(self.db)  # the CLI runs in its own process
         wanted = [s for s in (sources or ALL_SOURCES) if s in ALL_SOURCES and (sources or _source_enabled(s))]
+        intel = [s for s in (sources or INTEL_SOURCES) if s in INTEL_SOURCES and (sources or _source_enabled(s))]
         tools = await self._load_tools()
         results: Dict[str, dict] = {}
         direct: Dict[str, DirectMatches] = {}
 
         if not tools:
             logger.info("No discovered tools yet - skipping CVE sync")
-            return {s: {"status": "skipped", "count": 0, "message": "No discovered tools"} for s in wanted}
+            return {s: {"status": "skipped", "count": 0, "message": "No discovered tools"} for s in wanted + intel}
 
         names = tool_lookup_names(tools)
 
@@ -162,6 +170,9 @@ class CVESyncOrchestrator:
             releases = (settings.cve_sync.ubuntu if settings.cve_sync else {}).get("releases", ["noble", "jammy"])
             results["ubuntu"] = await self._sync_source("ubuntu", lambda: sync_ubuntu(releases), names)
 
+        for source in intel:
+            results[source] = await self._sync_intel(source, forced=bool(sources))
+
         if self._rolled_back:
             # A rollback expires all loaded objects; reload before matching (no lazy loads in async).
             tools = await self._load_tools()
@@ -173,6 +184,35 @@ class CVESyncOrchestrator:
         await self.db.commit()
         await self._notify(self.last_match)
         return results
+
+    async def _sync_intel(self, source: str, forced: bool) -> dict:
+        """KEV / EPSS: replace the stored table; the advisories themselves are untouched."""
+        from vigilance.cve import threat
+        start = datetime.utcnow()
+        if source == "epss" and not forced:
+            status = await crud.get_sync_status(self.db, "epss")
+            if status and status.status == "success" and status.last_success_at \
+                    and start - status.last_success_at < EPSS_MIN_AGE:
+                return {"status": "skipped", "count": status.entries_count, "message": "Heute schon geladen"}
+        try:
+            await self._set_status(source, status="running", error_message=None)
+            if source == "kev":
+                count, note = await threat.sync_kev(self.db), None
+            else:
+                count, day = await threat.sync_epss(self.db)
+                note = f"Werte vom {day:%d.%m.%Y}" if day else None
+            await self.db.commit()
+            await self._set_status(source, last_sync_at=datetime.utcnow(), last_success_at=datetime.utcnow(),
+                                   entries_count=count, status="success", error_message=note,
+                                   next_sync_at=datetime.utcnow() + timedelta(hours=settings.cve_sync_interval_hours or 6))
+            return {"status": "success", "count": count, "duration": (datetime.utcnow() - start).total_seconds()}
+        except Exception as e:
+            await self.db.rollback()
+            self._rolled_back = True
+            msg = str(e) or e.__class__.__name__
+            logger.error("Sync failed for %s: %s", source, msg)
+            await self._set_status(source, last_sync_at=datetime.utcnow(), status="error", error_message=msg)
+            return {"status": "error", "error": msg, "duration": (datetime.utcnow() - start).total_seconds()}
 
     async def _known_osv_records(self) -> Dict[str, Optional[datetime]]:
         """OSV ids already stored with the current parser (so unchanged ones are not re-downloaded)."""
