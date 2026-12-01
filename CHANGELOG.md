@@ -5,6 +5,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.23.1 – 2026-12-01
+
+### Geändert
+- Hostbalken in der Übersicht: Grün (Pakete ohne bekannte Lücke) steht jetzt links, danach die Lücken
+  von kritisch bis niedrig und am rechten Ende das Aufräumen. Die Legende folgt derselben Reihenfolge.
+
 ## 0.23.0 – 2026-12-01
 
 ### Neu

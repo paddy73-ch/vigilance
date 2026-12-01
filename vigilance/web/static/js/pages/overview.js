@@ -2,6 +2,7 @@ document.addEventListener("alpine:init", () => {
   // Order and meaning of the host bar (left to right). "fix": an update or removal fixes the worst
   // finding of the package; "nofix": none yet (striped).
   const BAR_KINDS = [
+    { key: "clean", cls: "m-OK", label: "keine bekannte Lücke" },
     { key: "CRITICAL_fix", cls: "m-CRITICAL", label: "kritische Lücke, behebbar" },
     { key: "CRITICAL_nofix", cls: "m-CRITICAL nofix", label: "kritische Lücke, noch ohne Fix" },
     { key: "HIGH_fix", cls: "m-HIGH", label: "hohe Lücke, behebbar" },
@@ -15,7 +16,6 @@ document.addEventListener("alpine:init", () => {
     { key: "unimportant", cls: "m-UNIMPORTANT", label: "nur laut Debian unwichtige Lücken" },
     { key: "removable", cls: "m-TIDY", label: "entfernbar (alte Kernel-Header, Kernel im Container, Compiler)" },
     { key: "maybe", cls: "m-MAYBE", label: "vielleicht entfernbar (Compiler, Frage offen)" },
-    { key: "clean", cls: "m-OK", label: "keine bekannte Lücke" },
   ];
 
   Alpine.data("overview", () => ({
@@ -108,7 +108,7 @@ document.addEventListener("alpine:init", () => {
     },
     // Fixable findings by severity (or green: nothing to fix); something to tidy up adds a violet
     // fifth at the end, so a host that is fine stays mostly green.
-    // The host bar: every installed package once, worst open finding first; see BAR_KINDS / legend.
+    // The host bar: every installed package once, packages without a known vulnerability (green) first, then by worst open finding; see BAR_KINDS / legend.
     barSegments(h) {
       const counts = (h.bar && h.bar.counts) || {};
       return BAR_KINDS.filter((k) => counts[k.key]).map((k) => ({
