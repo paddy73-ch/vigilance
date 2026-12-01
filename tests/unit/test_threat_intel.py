@@ -125,3 +125,10 @@ async def test_sync_all_runs_kev_and_epss(monkeypatch, db_session):
     # EPSS is published daily: a second run within 12 hours skips it, KEV runs again
     res = await sync_mod.CVESyncOrchestrator(db).sync_all()
     assert res["epss"]["status"] == "skipped" and calls == ["kev", "epss", "kev"]
+
+
+def test_exposure_script_uses_sudo_copy_only_without_root():
+    from vigilance.discovery.exposure import CHECK_FILE, SCRIPT, SUDO_PREFIX
+    assert SCRIPT.startswith(SUDO_PREFIX) and SCRIPT.endswith(CHECK_FILE.read_text())
+    assert 'sudo -n /usr/local/sbin/vigilance-exposure' in SUDO_PREFIX and '!= 0' in SUDO_PREFIX
+    assert CHECK_FILE.read_text().startswith("#!/bin/sh\n")

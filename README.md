@@ -324,7 +324,17 @@ Each scan of a Debian/Ubuntu host also checks which packages are in use (read-on
 `vigilance/discovery/exposure.py`): the files mapped by running processes (`/proc/*/maps`) are looked
 up with `dpkg-query -S`, and `ss -ltnup` gives the processes that listen on a port. Processes in Docker
 containers (another root directory) are skipped. This needs root; containers reached with `pct exec`
-are scanned as root, a host scanned as an unprivileged user shows "unbekannt".
+are scanned as root. The Proxmox host itself is scanned as `vigilance-scan`; to check it too, install
+the script and allow it via sudo, without arguments (run on the host, in the repository):
+
+```sh
+install -o root -g root -m 0755 vigilance/discovery/exposure_check.sh /usr/local/sbin/vigilance-exposure
+echo 'vigilance-scan ALL=(root) NOPASSWD: /usr/local/sbin/vigilance-exposure ""' > /tmp/ve
+visudo -cf /tmp/ve && install -o root -g root -m 0440 /tmp/ve /etc/sudoers.d/vigilance-exposure && rm /tmp/ve
+```
+
+The script only reads (`/proc`, `dpkg-query -S`, `ss`). Without the rule the host shows "unbekannt".
+After an update of Vigilance that changes `exposure_check.sh`, install it again (the CHANGELOG says so).
 
 | Level | When |
 |---|---|
