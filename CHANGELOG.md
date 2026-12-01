@@ -5,6 +5,14 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.28.0 – 2026-12-01
+
+### Neu
+- **Router (Asuswrt):** Vigilance liest nach jedem Scan per SSH Modell, Firmware, Firewall-Status,
+  Weiterleitungen, UPnP, SSH-/Web-Zugang und die Dienste des Routers auf der öffentlichen Adresse; dazu
+  Lücken der Firmware aus NVD (mit KEV). Anzeige als eigener Eintrag „Router“ auf Hosts und Bedrohung,
+  Einstellungen unter Verwaltung → Einstellungen. Nur lesend; der Schlüssel ist aber ein Admin-Zugang.
+
 ## 0.27.0 – 2026-12-01
 
 ### Neu

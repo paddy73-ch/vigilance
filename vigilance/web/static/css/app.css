@@ -585,3 +585,14 @@ body.is-scanning, body.is-scanning * { cursor: progress; }
 .fw-sources .check { display: flex; gap: 8px; align-items: center; }
 .fw-custom { margin-top: 4px; }
 .dialog-fw { width: min(580px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+.router-card { margin-bottom: 20px; }
+.router-card .panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; }
+.router-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+.router-facts li.ok { color: var(--ok); }
+.router-facts li.bad { color: var(--crit); font-weight: 600; }
+.router-facts li.warn { color: var(--high); }
+.router-svc { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; display: grid; gap: 2px; }
+.router-err { color: var(--crit); }
+.router-card h4 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.row-fields { display: grid; grid-template-columns: 2fr 1fr 2fr; gap: 12px; }
+@media (max-width: 640px) { .row-fields { grid-template-columns: 1fr; } }

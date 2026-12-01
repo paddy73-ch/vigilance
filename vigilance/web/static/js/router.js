@@ -1,0 +1,30 @@
+document.addEventListener("alpine:init", () => {
+  Alpine.data("routerCard", () => ({
+    r: null, busy: false,
+    get s() { return this.r && this.r.state; },
+    async init() { try { this.r = await V.api("/api/router"); } catch (e) { this.r = null; } },
+    title() {
+      const s = this.s;
+      if (!s || !s.supported) return this.r && this.r.config.host ? this.r.config.host : "";
+      return s.model + ", Firmware " + (s.firmware_raw || s.firmware || "?");
+    },
+    svcName(x) { return x.process === "-" && x.port === this.s.wireguard.port ? "WireGuard (gewollt)" : x.process; },
+    checkedText() { return this.s && this.s.checked_at ? "geprüft " + V.ago(this.s.checked_at) : "noch nicht geprüft"; },
+    sshText() {
+      const s = this.s;
+      const where = { "0": "SSH aus", "1": "SSH aus LAN und Internet", "2": "SSH nur im LAN" }[s.ssh.mode] || "SSH: " + s.ssh.mode;
+      return where + (s.ssh.mode !== "0" && s.ssh.password ? ", Passwort erlaubt" : "");
+    },
+    upnpText() {
+      const u = this.s.upnp;
+      if (!u.enabled) return "UPnP aus";
+      return "UPnP an" + (u.secure ? " (sicherer Modus)" : "") + ", " + V.plural(u.mappings.length, "offene Zuordnung", "offene Zuordnungen");
+    },
+    async checkNow() {
+      this.busy = true;
+      try { const res = await V.api("/api/router/check", { method: "POST" }); this.r.state = res.state; }
+      catch (e) { V.toast(e.message, true); }
+      this.busy = false;
+    },
+  }));
+});

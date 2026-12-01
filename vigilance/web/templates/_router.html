@@ -1,0 +1,39 @@
+<section class="panel router-card" x-data="routerCard" x-show="r && (r.config.enabled || r.state)" x-cloak>
+  <div class="panel-head">
+    <h2>Router <span class="faint" x-text="title()"></span></h2>
+    <div class="row-actions">
+      <span class="faint" x-text="checkedText()"></span>
+      <button class="btn btn-sm" @click="checkNow()" :disabled="busy" x-show="r && r.config.enabled">Jetzt prüfen</button>
+    </div>
+  </div>
+  <div class="panel-pad stack" x-show="s">
+    <p class="router-err" x-show="s && s.error" x-text="'Keine Verbindung: ' + (s && s.error)"></p>
+    <template x-if="s && s.supported">
+      <div class="stack">
+        <ul class="router-facts">
+          <li :class="s.firewall.enabled ? 'ok' : 'bad'" x-text="s.firewall.enabled ? 'Firewall an' : 'Firewall aus: Eingang ' + (s.firewall.input_policy || '?') + ', ' + (s.firewall.input_rules || 0) + ' Regeln'"></li>
+          <li :class="s.web_from_wan ? 'bad' : 'ok'" x-text="s.web_from_wan ? 'Weboberfläche aus dem Internet erreichbar' : 'Weboberfläche nur im LAN'"></li>
+          <li :class="s.ssh.mode === '1' ? 'bad' : 'ok'" x-text="sshText()"></li>
+          <li :class="s.upnp.enabled ? 'warn' : 'ok'" x-text="upnpText()"></li>
+          <li x-show="s.wireguard.enabled" x-text="'WireGuard-Server auf UDP ' + s.wireguard.port"></li>
+          <li x-text="'Weiterleitungen: ' + (s.forwards.length ? s.forwards.map((f) => f.proto + '/' + f.port + ' → ' + f.target).join(', ') : 'keine')"></li>
+        </ul>
+        <div x-show="s.exposed.length">
+          <h4>Dienste des Routers, die aus dem Internet erreichbar sind</h4>
+          <p class="faint">Die Firewall des Routers ist aus; diese Dienste lauschen auf allen Adressen oder der öffentlichen Adresse.</p>
+          <ul class="router-svc"><template x-for="x in s.exposed" :key="x.proto + x.local"><li><span class="pkg" x-text="x.proto.replace('6', '') + '/' + x.port"></span> <span x-text="svcName(x)"></span> <span class="faint" x-text="x.address === '0.0.0.0' || x.address === '::' || x.address === ':::' ? 'alle Adressen' : 'öffentliche Adresse'"></span></li></template></ul>
+        </div>
+        <div>
+          <h4>Lücken der Firmware (NVD)</h4>
+          <p class="faint" x-show="s.cves_error" x-text="s.cves_error"></p>
+          <p class="faint" x-show="s.cves && !s.cves.length">Keine bekannte Lücke für diese Version. NVD ordnet nur einen Teil der ASUS-Meldungen einem Modell zu; das heisst nicht, dass es keine gibt.</p>
+          <ul class="router-svc" x-show="s.cves && s.cves.length"><template x-for="c in s.cves || []" :key="c.id"><li>
+            <span class="pkg" x-text="c.id"></span> <span class="tag tag-crit" x-show="c.kev">CISA KEV</span>
+            <span x-text="(c.severity || '') + (c.score ? ' ' + c.score : '')"></span>
+            <span class="faint" x-text="c.state === 'affected' ? 'betrifft diese Version' : 'Version in NVD nicht eingegrenzt'"></span>
+          </li></template></ul>
+        </div>
+      </div>
+    </template>
+  </div>
+</section>

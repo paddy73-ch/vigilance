@@ -70,6 +70,12 @@ async def run_pipeline(
                     )
                     await db.commit()
                 logger.info("Pipeline finished (scan=%s): %s", with_scan, sync.last_match)
+                if with_scan:
+                    try:  # the router is read after each scan (only if configured)
+                        from vigilance.discovery import router
+                        await router.refresh(db)
+                    except Exception as exc:
+                        logger.warning("Router check failed: %s", exc)
                 return sync_results
             except Exception as e:
                 logger.exception("Pipeline failed (scan=%s): %s", with_scan, e)

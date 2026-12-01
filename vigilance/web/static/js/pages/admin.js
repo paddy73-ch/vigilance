@@ -242,6 +242,7 @@ document.addEventListener("alpine:init", () => {
         this.fillGotify(s.gotify);
       } catch (e) { V.toast("Einstellungen nicht geladen: " + e.message, true); }
       this.loadForwards();
+      this.loadRouter();
     },
     tokenText() {
       const t = this.token;
@@ -262,6 +263,23 @@ document.addEventListener("alpine:init", () => {
       finally { this.saving = false; }
     },
     fwd: [],
+    rcfg: { enabled: false, host: "", port: 22, user: "" }, routerMsg: "",
+    async loadRouter() {
+      try { const r = await V.api("/api/router"); this.rcfg = r.config; } catch (e) { /* ignore */ }
+    },
+    async saveRouter() {
+      try {
+        this.rcfg = (await V.api("/api/router/config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.rcfg) })).config;
+        V.toast("Router gespeichert");
+      } catch (e) { V.toast(e.message, true); }
+    },
+    async checkRouter() {
+      this.routerMsg = "prüft …";
+      try {
+        const st = (await V.api("/api/router/check", { method: "POST" })).state;
+        this.routerMsg = st.error ? "Fehler: " + st.error : (st.model ? st.model + " gelesen, Ergebnis unter Hosts und Bedrohung" : "gelesen");
+      } catch (e) { this.routerMsg = ""; V.toast(e.message, true); }
+    },
     async loadForwards() {
       try { this.fwd = (await V.api("/api/settings/internet-forwards")).forwards; } catch (e) { /* shown elsewhere */ }
     },

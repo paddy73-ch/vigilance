@@ -490,3 +490,13 @@ async def test_internet_forwards_setting(client):
     d = (await client.get("/api/threats")).json()
     assert d["internet"]["forwards"] == 1 and d["internet"]["zoraxy_host"] is None
     assert any(e["label"] == "zoraxy" for e in d["internet"]["entries"])
+
+
+@pytest.mark.asyncio
+async def test_router_config(client):
+    bad = await client.put("/api/router/config", json={"enabled": True, "host": "router", "user": "PE"}, headers=AUTH)
+    assert bad.status_code == 400
+    ok = await client.put("/api/router/config", json={"enabled": True, "host": "192.168.192.1", "port": 22, "user": "PE"}, headers=AUTH)
+    assert ok.status_code == 200
+    r = (await client.get("/api/router")).json()
+    assert r["config"]["user"] == "PE" and r["state"] is None

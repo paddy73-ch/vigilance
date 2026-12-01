@@ -102,6 +102,10 @@ sichtbar, solange eine davon eingeschaltet ist.
   weiter erreichen darf; eine Regel „nur Zoraxy“ kann Vigilance nicht selbst prüfen. Die Probezeit von
   5 Minuten hängt am Scheduler von Vigilance: Ist Vigilance in dieser Zeit gestoppt, wird nach dem Start
   zurückgenommen.
+- **Router:** Nur Asuswrt (nvram, iptables, netstat). Der Zugang per Schlüssel ist ein Admin-Zugang.
+  Lücken der Firmware kommen aus NVD; viele ASUS-Meldungen sind dort keinem Modell zugeordnet. Ob ein
+  Dienst auf der öffentlichen Adresse wirklich von aussen erreichbar ist, hängt auch von Geräten des
+  Providers vor dem Router ab.
 - Prozesse in Docker-Containern werden nicht zugeordnet; Befunde aus Docker-Images stehen als „unbekannt“.
 - Ohne root (z. B. der Proxmox-Host, gescannt als `vigilance-scan`) sieht der Scan fremde Prozesse nicht;
   diese Hosts stehen als „unbekannt“, ausser die sudo-Regel für `/usr/local/sbin/vigilance-exposure` ist

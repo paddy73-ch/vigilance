@@ -40,6 +40,13 @@ def _check_of(check_json: Optional[str]) -> dict:
         return {}
 
 
+def _router_state(raw: Optional[str]) -> Optional[dict]:
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None
+
+
 def address_scope(local: str) -> dict:
     """Where a socket listens: 0.0.0.0:22 -> all IPv4 addresses, [::]:22 -> all (IPv6, usually IPv4 too)."""
     addr, _, _port = local.rpartition(":")
@@ -252,6 +259,7 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
     checked = [h for h in hosts.values() if exposure.get(h.id)]
     return {
         "counts": counts, "items": items,
+        "router": _router_state(await crud.get_setting(db, "router.state")),
         "fw_sources": sorted(known_sources), "zoraxy_ip": zhost["ip"] if zhost else None,
         "internet": {"entries": entries, "zoraxy_host": net["zoraxy_host"], "zoraxy_public": net["zoraxy_public"],
                      "forwards": len(internet.load_forwards(await crud.get_setting(db, internet.FORWARDS_KEY)))},
