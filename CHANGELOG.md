@@ -16,6 +16,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   sie unter „Schon umgesetzt“; Ports ohne Einschränkung unter „Was noch geht“. Sind alle Netz-Ports eines
   Pakets gesperrt, gilt es nicht mehr als „lauscht im Netz“.
 
+## 0.23.3 – 2026-12-01
+
+### Geändert
+- Hostbalken: ganze Reihenfolge umgedreht, von harmlos links nach kritisch rechts (Grün, Aufräumen,
+  unwichtig, ohne Bewertung, niedrig, mittel, hoch, kritisch). Legende in derselben Reihenfolge.
+
 ## 0.23.2 – 2026-12-01
 
 ### Neu

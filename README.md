@@ -257,12 +257,12 @@ docker compose exec -u vigilance vigilance vigilance <command>
 
 - **Übersicht** (`/`): status of scan and sync, what can be fixed now, a card per host, containers with
   superfluous kernel packages, packages to look at first, 30-day trend. The bar on a host card shows
-  every installed package (source package or Docker image) once, by its worst open finding: green on
-  the left for packages without a known vulnerability, then red,
-  orange, yellow, blue for critical to low (solid if an update or removal fixes it, striped if there is
-  no fix yet), grey for findings without a rating and for packages with only findings Debian rates as
-  unimportant, violet for removable packages (old kernel headers, kernels in a container, compilers
-  answered with "no") and pink for compilers whose question is open. Every present part is at least 4 px wide; the exact numbers are in the tooltip, the
+  every installed package (source package or Docker image) once, by its worst open finding, from
+  harmless on the left to critical on the right: green for packages without a known vulnerability, pink
+  for compilers whose question is open, violet for removable packages (old kernel headers, kernels in a
+  container, compilers answered with "no"), grey for packages with only findings Debian rates as
+  unimportant and for findings without a rating, then blue, yellow, orange, red for low to critical
+  (striped if there is no fix yet, solid if an update or removal fixes it). Every present part is at least 4 px wide; the exact numbers are in the tooltip, the
   colours in the legend below the cards.
 - **Hosts** (`/hosts`, `/hosts/{id}`): the list is sortable by its columns and groups running hosts,
   "Läuft, nicht gescannt" and "Gestoppt"; a right click (or ⋯) on a VM switches its scan on or off. Per
