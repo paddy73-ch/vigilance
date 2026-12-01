@@ -5,11 +5,19 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.23.2 – 2026-12-01
+
 ### Neu
 - **Einsatzprüfung auf dem Proxmox-Host:** Das Prüfskript liegt jetzt als Datei
   `vigilance/discovery/exposure_check.sh` vor. Ist es auf dem Host als `/usr/local/sbin/vigilance-exposure`
   installiert und per sudo (ohne Argumente) erlaubt, nutzt der Scan als `vigilance-scan` diese Kopie mit
   root-Rechten; sonst bleibt der Host „unbekannt“. Anleitung im README.
+
+## 0.23.1 – 2026-12-01
+
+### Geändert
+- Hostbalken in der Übersicht: Grün (Pakete ohne bekannte Lücke) steht jetzt links, danach die Lücken
+  von kritisch bis niedrig und am rechten Ende das Aufräumen. Die Legende folgt derselben Reihenfolge.
 
 ## 0.23.0 – 2026-12-01
 
