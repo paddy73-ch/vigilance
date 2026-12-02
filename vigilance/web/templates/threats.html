@@ -213,12 +213,13 @@
           <div>
             <p class="field-label">Das passiert</p>
             <ul class="threat-steps"><template x-for="c in fw.preview.changes" :key="c"><li x-text="c"></li></template></ul>
+            <p class="router-err" x-show="fw.preview.blocked" x-text="fw.preview.blocked"></p>
             <p class="faint" x-text="probeText()"></p>
           </div>
         </template>
         <div class="actions">
           <button type="button" class="btn" @click="fw.host = null">Abbrechen</button>
-          <button type="submit" class="btn btn-primary" :disabled="fw.busy || !chosenSources().length"
+          <button type="submit" class="btn btn-primary" :disabled="fw.busy || !chosenSources().length || (fw.preview && fw.preview.blocked)"
                   x-text="fw.preview ? 'Aktivieren (5 Minuten Probezeit)' : 'Vorschau'"></button>
         </div>
       </form>

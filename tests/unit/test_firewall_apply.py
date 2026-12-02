@@ -66,6 +66,10 @@ async def guest(db_session, monkeypatch):
     monkeypatch.setattr(fa, "create_proxmox_client", client)
     monkeypatch.setattr(fa, "_node_ip", lambda name: "192.168.192.49")
     monkeypatch.setattr(fa.asyncio, "sleep", _nosleep)
+
+    async def may_use(node, bridge):
+        return True
+    monkeypatch.setattr(fa, "_may_use_bridge", may_use)
     return db_session, inv, pve
 
 
@@ -190,3 +194,38 @@ async def test_change_details(guest, monkeypatch):
     d = fa.as_dict(await fa.apply(db, {**BODY, "inventory_id": inv.id}, "patrick"))
     assert d["rules_before"] == 1 and d["options_before"] == {"enable": 0} and d["nets_changed"] == ["net0"]
     assert d["created_by"] == "patrick" and d["plan"]["allow"][0]["port"] == "8000"
+
+
+@pytest.mark.asyncio
+async def test_missing_bridge_permission_changes_nothing(guest, monkeypatch):
+    db, inv, pve = guest
+
+    async def may_use(node, bridge):
+        return False
+    monkeypatch.setattr(fa, "_may_use_bridge", may_use)
+    p = await fa.preview(db, {**BODY, "inventory_id": inv.id})
+    assert "SDN.Use" in p["blocked"] and "vmbr0" in p["blocked"]
+    with pytest.raises(fa.FirewallError) as exc:
+        await fa.apply(db, {**BODY, "inventory_id": inv.id}, None)
+    assert "nichts geändert" in str(exc.value)
+    assert len(pve.rules) == 1 and pve.options == {"enable": 0}  # untouched
+
+
+@pytest.mark.asyncio
+async def test_error_text_is_kept(guest, monkeypatch):
+    db, inv, pve = guest
+    orig = pve._request
+
+    async def failing(method, path, data=None, **kw):
+        if method == "PUT" and path.endswith("/config"):
+            raise RuntimeError("403, message='Permission check failed'")
+        return await orig(method, path, data, **kw)
+    pve._request = failing
+
+    async def probe(node, target, ports):
+        return {}
+    monkeypatch.setattr(fa, "probe", probe)
+    with pytest.raises(fa.FirewallError) as exc:
+        await fa.apply(db, {**BODY, "inventory_id": inv.id}, None)
+    assert "SDN.Use" in str(exc.value) and "zurückgenommen" in str(exc.value)
+    assert len(pve.rules) == 1 and pve.options == {"enable": 0}
