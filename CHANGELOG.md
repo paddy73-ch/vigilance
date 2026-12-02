@@ -5,6 +5,15 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.30.1 – 2026-12-02
+
+### Behoben
+- **Einschränken bei Gästen ohne `firewall=1`:** Proxmox verlangt zum Ändern der Netzwerkkarte eines
+  Containers neben `VM.Config.Network` auch `SDN.Use` auf der Bridge (`/sdn/zones/localnetwork/vmbr0`).
+  Vigilance prüft das jetzt vorher: Vorschau und Aktivieren sagen, was fehlt, und ändern nichts.
+- Beim automatischen Zurücknehmen nach einem Fehler blieb nur „Fehler beim Setzen“ stehen; jetzt
+  steht der eigentliche Grund in der Meldung.
+
 ## 0.30.0 – 2026-12-02
 
 ### Neu
