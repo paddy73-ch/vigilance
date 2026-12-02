@@ -5,6 +5,16 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.28.2 – 2026-12-02
+
+### Behoben
+- **Router:** Asuswrt lässt die Eingangs-Policy auf ACCEPT und sperrt mit `-A INPUT -j DROP` am Ende.
+  Vigilance wertet jetzt die Regeln aus (INPUT, PTCSRVWAN, WGSI) und zeigt nur die Ports als aus dem
+  Internet erreichbar, die vor dem DROP erlaubt sind (am RT-AX88U: IPsec 500/4500, WireGuard 51821).
+- **Router, UPnP:** Der Schalter in der Oberfläche gilt je WAN (`wan0_upnp_enable`); das globale
+  `upnp_enable` kann ein Überbleibsel sein. Massgeblich ist jetzt, ob `miniupnpd` läuft.
+- Dienste, die auf IPv4 und IPv6 lauschen, stehen nur einmal in der Liste.
+
 ## 0.28.1 – 2026-12-02
 
 ### Behoben

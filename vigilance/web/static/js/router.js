@@ -8,7 +8,11 @@ document.addEventListener("alpine:init", () => {
       if (!s || !s.supported) return this.r && this.r.config.host ? this.r.config.host : "";
       return s.model + ", Firmware " + (s.firmware_raw || s.firmware || "?");
     },
-    svcName(x) { return x.process === "-" && x.port === this.s.wireguard.port ? "WireGuard (gewollt)" : x.process; },
+    svcName(x) {
+      if (x.process === "-" && x.port === this.s.wireguard.port) return "WireGuard-Server";
+      if (x.process === "charon") return "IPsec-VPN (charon, z. B. Instant Guard)";
+      return x.process;
+    },
     checkedText() { return this.s && this.s.checked_at ? "geprüft " + V.ago(this.s.checked_at) : "noch nicht geprüft"; },
     sshText() {
       const s = this.s;

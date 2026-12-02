@@ -59,3 +59,33 @@ def test_version_matching():
     assert affected(v, beta) is False  # other firmware line (beta), not "every older version"
     assert firmware_version({"firmver": "3.0.0.4", "buildno": "388", "extendno": ""}) == "3.0.0.4.388"
     assert parse("@nonvram\n") == {"supported": False}
+
+
+ASUS_RULES = """@rule -A INPUT -p icmp -m icmp --icmp-type 8 -j INPUT_PING
+@rule -A INPUT -p udp -m multiport --dports 500,4500 -j ACCEPT
+@rule -A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT
+@rule -A INPUT ! -i br0 -j PTCSRVWAN
+@rule -A INPUT ! -i lo -p tcp -m tcp --dport 5152 -j DROP
+@rule -A INPUT -i br0 -m state --state NEW -j ACCEPT
+@rule -A INPUT -p udp -m udp --sport 67 --dport 68 -j ACCEPT
+@rule -A INPUT -j WGSI
+@rule -A INPUT -j DROP
+@rule -A WGSI -p udp -m udp --dport 51821 -j ACCEPT
+@rule -A WGSI -i wgs1 -j ACCEPT
+"""
+
+
+def test_asus_final_drop():
+    on = SAMPLE.replace("fw_enable_x=0", "fw_enable_x=1") + ASUS_RULES + "@ns udp 0 0 0.0.0.0:500 0.0.0.0:* 1230/charon\n"
+    r = parse(on)
+    exposed = {(x["proto"], x["port"]) for x in r["exposed"]}
+    assert exposed == {("udp", "51821"), ("udp", "500")}  # IKE and WireGuard; not dnsmasq, cfg_server ...
+    # firewall switched off: no final DROP -> everything on all/WAN addresses counts
+    assert len(parse(SAMPLE)["exposed"]) == 4
+
+
+def test_upnp_per_wan_and_dedupe():
+    r = parse(SAMPLE + "@nv wan0_upnp_enable=0\n@upnpd 0\n@ns udp 0 0 0.0.0.0:51821 0.0.0.0:* -\n")
+    assert r["upnp"]["enabled"] is False  # global upnp_enable=1 is a leftover
+    assert [x["port"] for x in r["exposed"]].count("51821") == 1  # IPv4 and IPv6 listed once
+    assert parse(SAMPLE.replace("upnp_enable=1", "upnp_enable=0") + "@upnpd 1\n")["upnp"]["enabled"] is True
