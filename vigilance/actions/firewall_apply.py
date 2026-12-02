@@ -94,6 +94,11 @@ async def _guest(db: AsyncSession, inventory_id: int):
     return inv, node
 
 
+def _bridge(value: str) -> Optional[str]:
+    m = re.search(r"(?:^|,)bridge=([^,]+)", str(value))
+    return m.group(1) if m else None
+
+
 def _net_with_firewall(value: str) -> str:
     parts = [p for p in str(value).split(",") if not p.startswith("firewall=")]
     return ",".join(parts + ["firewall=1"])
@@ -140,13 +145,34 @@ async def preview(db: AsyncSession, body: dict) -> dict:
     if not enabled:
         changes.append("Firewall des Gasts einschalten, Eingang standardmässig erlauben (ACCEPT): "
                        "alle anderen Ports bleiben wie bisher erreichbar")
+    blocked = None
     if nic_missing:
         changes.append(f"Firewall an der Netzwerkkarte einschalten ({', '.join(nic_missing)}: firewall=1); "
                        "das Netz des Gasts kann dabei kurz unterbrochen werden")
+        bridges = sorted({b for k in nic_missing if (b := _bridge(state["nets"][k]))})
+        missing = [b for b in bridges if not await _may_use_bridge(node.name, b)]
+        if missing:
+            blocked = (f"Das Token darf die Netzwerkkarte nicht ändern: es fehlt SDN.Use auf "
+                       f"{', '.join('/sdn/zones/localnetwork/' + b for b in missing)}. Entweder dieses Recht vergeben "
+                       f"oder firewall=1 in Proxmox beim Gast unter Netzwerk selbst setzen und dann erneut versuchen.")
     return {"host": inv.name, "vmid": inv.vmid, "type": kind, "firewall_enabled": enabled,
             "policy_in": state["options"].get("policy_in") or "DROP", "nic_missing": nic_missing,
-            "existing_rules": len(state["rules"]), "changes": changes, "plan": plan,
+            "existing_rules": len(state["rules"]), "changes": changes, "plan": plan, "blocked": blocked,
             "probe_from": _node_ip(node.name)}
+
+
+async def _may_use_bridge(node: str, bridge: str) -> bool:
+    """Does the token have SDN.Use on the bridge (needed to change a container's network card)?"""
+    client = await create_proxmox_client(node)
+    if client is None:
+        return False
+    try:
+        async with client:
+            perms = (await client._request("GET", "/api2/json/access/permissions",
+                                           params={"path": f"/sdn/zones/localnetwork/{bridge}"})).get("data") or {}
+    except Exception:
+        return True  # cannot tell: let the apply step report it
+    return any("SDN.Use" in (privs or {}) for privs in perms.values())
 
 
 def _node_cfg(name: str):
@@ -211,6 +237,11 @@ async def apply(db: AsyncSession, body: dict, user: Optional[str]) -> FirewallCh
         raise FirewallError("Für diesen Host wartet schon eine Änderung auf Bestätigung")
     kind = "lxc" if inv.type == "lxc" else "qemu"
     before = await read_state(node.name, kind, inv.vmid)
+    for key, value in before["nets"].items():  # refuse before touching anything
+        if "firewall=1" not in str(value) and (b := _bridge(value)) and not await _may_use_bridge(node.name, b):
+            raise FirewallError(f"Das Token darf die Netzwerkkarte {key} nicht ändern (SDN.Use auf "
+                                f"/sdn/zones/localnetwork/{b} fehlt). firewall=1 in Proxmox selbst setzen "
+                                f"oder das Recht vergeben; es wurde nichts geändert.")
     change = FirewallChange(inventory_id=inv.id, host_name=inv.name, node=node.name, guest_type=kind, vmid=inv.vmid,
                             status="pending", plan=json.dumps(plan), before=json.dumps(before), created_by=user,
                             deadline_at=datetime.utcnow() + timedelta(minutes=plan["minutes"]))
@@ -236,11 +267,18 @@ async def apply(db: AsyncSession, body: dict, user: Optional[str]) -> FirewallCh
                 await client._request("PUT", base + "/firewall/options", data={"enable": 1, "policy_in": "ACCEPT"})
             for key, value in before["nets"].items():
                 if "firewall=1" not in str(value):
-                    await client._request("PUT", base + "/config", data={key: _net_with_firewall(value)})
+                    try:
+                        await client._request("PUT", base + "/config", data={key: _net_with_firewall(value)})
+                    except Exception as exc:
+                        if "403" in str(exc):
+                            raise FirewallError(
+                                f"Proxmox verweigert das Ändern der Netzwerkkarte {key} (firewall=1): das Token braucht "
+                                f"zusätzlich SDN.Use auf /sdn/zones/localnetwork/{_bridge(value) or '<bridge>'}. "
+                                f"Alternativ firewall=1 in Proxmox beim Gast unter Netzwerk selbst setzen.")
+                        raise
     except Exception as exc:
-        change.message = f"Fehler beim Setzen: {exc}"[:500]
-        await db.flush()
-        await revert(db, change, reason="Fehler beim Setzen, zurückgenommen", force=True)
+        detail = str(exc) if isinstance(exc, FirewallError) else f"Fehler beim Setzen: {exc}"
+        await revert(db, change, reason=detail[:600] + " Alles zurückgenommen.", force=True)
         raise FirewallError(change.message)
 
     try:  # state right after the change: revert compares against it to spot later edits by hand

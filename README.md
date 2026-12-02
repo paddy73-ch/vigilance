@@ -100,6 +100,8 @@ Put the token ID (`vigilance@pam!vigilance`) and the secret into `.env`. What th
   (guest firewalls need only `VM.Audit`). Optional; without it the node's firewall shows "nicht lesbar".
 - `VM.Config.Network`: "Einschränken…" on the threat page writes firewall rules for a guest (see Threat
   ranking). Optional; note that it also allows changing the guests' other network settings.
+- `SDN.Use` on `/sdn/zones/localnetwork/<bridge>` (e.g. `vmbr0`): only needed if Vigilance should also set
+  `firewall=1` on a container's network card; without it, set that flag in Proxmox yourself.
 
 ### 3. Start
 

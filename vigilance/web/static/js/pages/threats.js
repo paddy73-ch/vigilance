@@ -44,7 +44,8 @@ document.addEventListener("alpine:init", () => {
       for (const b of this.rs.bodies) {
         try {
           const p = await V.api("/api/firewall/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b.body) });
-          out.push({ host: b.host, changes: p.changes });
+          if (p.blocked) { out.push({ host: b.host, error: p.blocked }); b.skip = true; }
+          else out.push({ host: b.host, changes: p.changes });
         } catch (e) { out.push({ host: b.host, error: e.message }); b.skip = true; }
       }
       this.rs.preview = out;
