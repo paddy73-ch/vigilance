@@ -12,6 +12,10 @@ from vigilance.config import settings
 logger = logging.getLogger(__name__)
 
 
+# set when NVD rejected the configured key; shown on the sources page
+KEY_REJECTED = False
+
+
 class NVDClient:
     BASE_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 
@@ -32,7 +36,8 @@ class NVDClient:
         with tempfile.NamedTemporaryFile(mode="w", delete=False) as header_file:
             header_file.write("header = Accept: application/json\n")
             header_file.write("header = User-Agent: Vigilance/1.0\n")
-            header_file.write(f"header = apiKey: {settings.nvd_api_key}\n")
+            if settings.nvd_api_key and not KEY_REJECTED:
+                header_file.write(f"header = apiKey: {settings.nvd_api_key}\n")
             header_path = header_file.name
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -82,6 +87,15 @@ class NVDClient:
                 })
 
             response = await self.client.get(self.BASE_URL, params=params)
+            if response.status_code == 404 and "apiKey" in self.client.headers:
+                # an invalid or expired key makes NVD answer 404 for everything: go on without it
+                global KEY_REJECTED
+                KEY_REJECTED = True
+                logger.warning("NVD rejected the API key (404); continuing without key (slower rate limit)")
+                headers = {k: v for k, v in self.client.headers.items() if k.lower() != "apikey"}
+                await self.client.aclose()
+                self.client = httpx.AsyncClient(timeout=60.0, headers=headers, trust_env=False)
+                response = await self.client.get(self.BASE_URL, params=params)
             if response.status_code == 404:
                 if start_index == 0:
                     logger.warning("NVD returned 404; retrying latest page")

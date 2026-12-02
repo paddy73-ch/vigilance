@@ -5,6 +5,19 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.29.0 – 2026-12-02
+
+### Neu
+- **Ports ohne Einschränkung:** Abschnitt auf der Bedrohungsseite mit allen offenen Ports von Containern
+  und VMs (nicht nur mit Befund) und einem Vorschlag, wer zugreifen darf (Zoraxy, LAN, VPN). Auswählen,
+  Quellen anpassen, Vorschau je Host, in einem Durchgang aktivieren; je Host eine Änderung mit Probezeit.
+
+### Geändert
+- **NVD** ist standardmässig an, weil Vigilance damit auch die Lücken der Router-Firmware prüft; die
+  Quellenseite sagt das. Ist NVD aus, steht das in der Router-Karte statt einer leeren Liste.
+- Lehnt NVD den konfigurierten API-Schlüssel ab (Antwort 404), lädt Vigilance ohne Schlüssel weiter und
+  zeigt den Hinweis auf der Quellenseite. Vorher lieferte die Quelle so 0 Einträge.
+
 ## 0.28.2 – 2026-12-02
 
 ### Behoben

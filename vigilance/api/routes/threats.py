@@ -19,7 +19,7 @@ from vigilance.cve import internet
 from vigilance.cve.advisories import SEVERITY_RANK, cves_of, vuln_key
 from vigilance.cve.threat import LEVELS, debian_unimportant, extract_workaround, load_intel, threat_level
 from vigilance.database import crud
-from vigilance.database.models import CVEEntry, DiscoveredTool, Inventory, VulnerabilityFinding
+from vigilance.database.models import CVEEntry, DiscoveredTool, FirewallChange, Inventory, VulnerabilityFinding
 from vigilance.discovery.exposure import package_exposure
 from vigilance.discovery.firewall import evaluate
 from vigilance.discovery.guestfw import evaluate_guest
@@ -270,3 +270,94 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
             "partial": sorted(h.name for h in checked if exposure[h.id].get("supported") and not exposure[h.id].get("root")),
         },
     }
+
+
+# ---------------------------------------------------------------- restriction suggestions
+
+SKIP_PROCESSES = {"dhclient", "dhclient3", "systemd-network", "chronyd"}  # clients / time sync answers
+
+
+def _lan_of(ip: Optional[str]) -> Optional[str]:
+    try:
+        import ipaddress
+        return str(ipaddress.ip_network(f"{ip}/24", strict=False)) if ip else None
+    except ValueError:
+        return None
+
+
+@router.get("/threats/restrictions")
+async def restriction_suggestions(db: AsyncSession = Depends(get_db),
+                                  _: Optional[User] = Depends(get_current_user_optional)):
+    """Every listening port of a guest that no firewall restricts, with a proposed set of sources.
+
+    Proposal: a Zoraxy route to the port -> only Zoraxy; otherwise the guest's LAN (/24) plus the networks
+    already used as sources in other guest rules (e.g. the VPN). Ports the router forwards straight to the
+    guest stay open (they are meant to be reachable) and are listed as such.
+    """
+    import ipaddress
+    every = (await db.execute(select(I))).scalars().all()
+    checks = {h.id: _check_of(h.removal_check) for h in every}
+    zhost = zdata = None
+    for h in every:
+        z = (checks[h.id].get("exposure") or {}).get("zoraxy")
+        if z:
+            zhost, zdata = {"id": h.id, "name": h.name, "ip": h.ip_address}, z
+            break
+    forwards = internet.load_forwards(await crud.get_setting(db, internet.FORWARDS_KEY))
+    net = internet.build([{"id": h.id, "name": h.name, "ip": h.ip_address} for h in every], forwards, zhost, zdata)
+    networks = set()
+    for h in every:
+        for rule in (checks[h.id].get("firewall") or {}).get("rules") or []:
+            src = str(rule.get("source") or "")
+            if "/" in src and "," not in src and not src.startswith("+"):
+                try:
+                    if ipaddress.ip_network(src, strict=False).num_addresses > 1:
+                        networks.add(str(ipaddress.ip_network(src, strict=False)))
+                except ValueError:
+                    pass
+    pending = {c.inventory_id for c in (await db.execute(
+        select(FirewallChange).where(FirewallChange.status == "pending"))).scalars()}
+
+    rows = []
+    for h in every:
+        if h.type not in ("lxc", "qemu"):
+            continue
+        ex = checks[h.id].get("exposure") or {}
+        seen = set()
+        socks = []
+        for _pkg, lst in (ex.get("listening") or {}).items():
+            for s in lst:
+                proto = "udp" if str(s.get("proto", "")).startswith("udp") else "tcp"
+                port = str(s.get("port"))
+                if s.get("loopback") or (proto, port) in seen or s.get("process") in SKIP_PROCESSES or port == "68":
+                    continue
+                seen.add((proto, port))
+                socks.append((proto, port, s))
+        for proto, port, s in sorted(socks, key=lambda x: (x[0], int(x[1]) if x[1].isdigit() else 0)):
+            scope = address_scope(s.get("local") or "")
+            gfw = ex.get("guestfw")
+            docker_port = s.get("process") == "docker-proxy" or f"{proto}/{port}" in ((gfw or {}).get("docker_published") or [])
+            state = combine(evaluate(checks[h.id].get("firewall"), proto, port),
+                            evaluate_guest(gfw, proto, port, docker_port))
+            if state["state"] in ("restricted", "blocked"):
+                continue
+            entries = net["by_port"].get((h.id, proto, int(port) if port.isdigit() else -1), [])
+            direct = [e for e in entries if e["via"] == "Weiterleitung"]
+            zoraxy = [e for e in entries if e["via"] == "Zoraxy"]
+            lan = _lan_of(h.ip_address)
+            if direct:
+                sources, why, keep = [], "Der Router leitet diesen Port direkt weiter (" + direct[0]["label"] + "); er soll offen bleiben.", True
+            elif zoraxy and zhost and zhost.get("ip"):
+                sources = [zhost["ip"]]
+                why, keep = "Wird über Zoraxy genutzt (" + ", ".join(sorted({e["label"] for e in zoraxy})) + ").", False
+            else:
+                sources = [x for x in [lan] if x] + sorted(n for n in networks if n != lan)
+                why, keep = ("SSH: nur aus LAN und VPN." if port == "22" else "Keine Route bekannt: nur aus dem LAN und den Netzen aus anderen Regeln."), False
+            rows.append({
+                "host": {"id": h.id, "name": h.name, "ip": h.ip_address, "type": h.type, "vmid": h.vmid},
+                "proto": proto, "port": port, "process": s.get("process") or "", "scope": scope, "docker": docker_port,
+                "state": state["state"], "internet": any(e["internet"] for e in entries),
+                "sources": sources, "why": why, "keep_open": keep, "pending": h.id in pending,
+            })
+    rows.sort(key=lambda r: (r["keep_open"], not r["internet"], r["host"]["name"], r["proto"], int(r["port"]) if r["port"].isdigit() else 0))
+    return {"rows": rows, "zoraxy_ip": zhost["ip"] if zhost else None}

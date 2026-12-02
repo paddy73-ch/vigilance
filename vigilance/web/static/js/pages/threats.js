@@ -15,10 +15,61 @@ document.addEventListener("alpine:init", () => {
       return t.kev && t.kev.name ? t.kev.name : "";
     },
     pending: [], now: Date.now(),
+    rs: { rows: [], preview: null, busy: false, bodies: [] },
+    async loadRestrictions() {
+      try {
+        const d = await V.api("/api/threats/restrictions");
+        this.rs.rows = d.rows.map((r) => ({ ...r, checked: false, src: r.sources.join(", ") }));
+      } catch (e) { this.rs.rows = []; }
+    },
+    rsSummary() {
+      const open = this.rs.rows.filter((r) => !r.keep_open);
+      return V.plural(open.length, "Port", "Ports") + " ohne Einschränkung, davon " + open.filter((r) => r.internet).length + " aus dem Internet erreichbar";
+    },
+    rsChosen() { return this.rs.rows.filter((r) => r.checked && !r.keep_open && !r.pending); },
+    rsAllChecked() { const c = this.rs.rows.filter((r) => !r.keep_open && !r.pending); return c.length && c.every((r) => r.checked); },
+    rsCheckAll(on) { for (const r of this.rs.rows) if (!r.keep_open && !r.pending) r.checked = on; },
+    rsBodies() {
+      const by = {};
+      for (const r of this.rsChosen()) {
+        const b = by[r.host.id] || (by[r.host.id] = { host: r.host.name, body: { inventory_id: r.host.id, allow: [] } });
+        b.body.allow.push({ proto: r.proto, port: r.port, sources: r.src.split(",").map((x) => x.trim()).filter(Boolean), note: r.why.startsWith("Wird über Zoraxy") ? "nur via Zoraxy" : "" });
+      }
+      return Object.values(by);
+    },
+    async rsPreview() {
+      this.rs.busy = true;
+      this.rs.bodies = this.rsBodies();
+      const out = [];
+      for (const b of this.rs.bodies) {
+        try {
+          const p = await V.api("/api/firewall/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b.body) });
+          out.push({ host: b.host, changes: p.changes });
+        } catch (e) { out.push({ host: b.host, error: e.message }); b.skip = true; }
+      }
+      this.rs.preview = out;
+      this.rs.busy = false;
+    },
+    async rsApply() {
+      this.rs.busy = true;
+      const results = [];
+      for (const b of this.rs.bodies.filter((x) => !x.skip)) {
+        try {
+          const c = await V.api("/api/firewall/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b.body) });
+          results.push(b.host + ": " + (c.status === "pending" ? "aktiv, bitte bestätigen" : c.message));
+        } catch (e) { results.push(b.host + ": " + e.message); }
+      }
+      this.rs.preview = null;
+      this.rs.busy = false;
+      V.toast(results.join(" · "));
+      await this.loadPending();
+      await this.loadRestrictions();
+    },
     fw: { host: null, proto: "", port: "", options: [], sources: [], custom: "", preview: null, busy: false },
     async init() {
       await this.load();
       await this.loadPending();
+      this.loadRestrictions();
       setInterval(() => { this.now = Date.now(); }, 1000);
       setInterval(() => { if (this.pending.length) this.loadPending(); }, 15000);
     },
@@ -84,6 +135,7 @@ document.addEventListener("alpine:init", () => {
       try { await V.api("/api/firewall/changes/" + c.id + "/confirm", { method: "POST" }); V.toast("Behalten. Gilt ab dem nächsten Scan auch hier."); }
       catch (e) { V.toast(e.message, true); }
       await this.loadPending();
+      this.loadRestrictions();
     },
     async revertChange(c) {
       try { await V.api("/api/firewall/changes/" + c.id + "/revert", { method: "POST" }); V.toast("Zurückgenommen"); }

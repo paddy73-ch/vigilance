@@ -52,6 +52,58 @@
     </p>
   </section>
 
+  <section class="panel restrict-panel" x-show="rs.rows.length">
+    <div class="panel-head">
+      <h2>Ports ohne Einschränkung</h2>
+      <span class="faint" x-text="rsSummary()"></span>
+    </div>
+    <p class="panel-pad faint">Ports von Containern und VMs, die keine Firewall einschränkt, mit einem Vorschlag, wer zugreifen darf. Die Quellen kannst du ändern (mehrere mit Komma). Vigilance setzt nur Regeln für diese Ports in der Proxmox-Firewall des Gasts; andere Ports ändern sich nicht. Jede Änderung hat 5 Minuten Probezeit.</p>
+    <table class="rows restrict-table">
+      <thead><tr><th><input type="checkbox" aria-label="Alle Vorschläge auswählen" :checked="rsAllChecked()" @change="rsCheckAll($event.target.checked)"></th>
+        <th>Host</th><th>Port</th><th>Lauscht auf</th><th>Erlauben von</th><th>Warum</th></tr></thead>
+      <tbody>
+        <template x-for="r in rs.rows" :key="r.host.id + r.proto + r.port">
+          <tr :class="{ faint: r.keep_open || r.pending }">
+            <td><input type="checkbox" x-model="r.checked" :disabled="r.keep_open || r.pending" :aria-label="'Auswählen: ' + r.host.name + ' ' + r.proto + '/' + r.port"></td>
+            <td data-label="Host"><a :href="'/hosts/' + r.host.id" x-text="r.host.name"></a></td>
+            <td data-label="Port"><span class="pkg" x-text="r.proto + '/' + r.port"></span> <span class="faint" x-text="r.process"></span>
+              <span class="tag tag-crit" x-show="r.internet">Internet</span> <span class="tag" x-show="r.docker">Docker</span></td>
+            <td data-label="Lauscht auf" x-text="r.scope.text + (r.state === 'none' ? ', keine Firewall' : ', Firewall offen')"></td>
+            <td data-label="Erlauben von">
+              <template x-if="!r.keep_open"><input class="input input-sm" x-model="r.src" :disabled="r.pending" aria-label="Quellen"></template>
+              <span x-show="r.keep_open" class="faint">bleibt offen</span>
+              <span x-show="r.pending" class="faint">Änderung wartet auf Bestätigung</span>
+            </td>
+            <td data-label="Warum" class="faint small" x-text="r.why"></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <div class="panel-pad row-actions">
+      <button class="btn btn-primary" :disabled="!rsChosen().length || rs.busy" @click="rsPreview()" x-text="'Auswahl prüfen (' + rsChosen().length + ')'"></button>
+    </div>
+  </section>
+
+  <template x-if="rs.preview">
+    <div class="dialog-scrim" @click.self="rs.preview = null" @keydown.escape.window="rs.preview = null">
+      <div class="dialog dialog-fw" role="dialog" aria-modal="true" aria-labelledby="rs-title">
+        <h2 id="rs-title" x-text="'Einschränken auf ' + V.plural(rs.preview.length, 'Host', 'Hosts')"></h2>
+        <template x-for="p in rs.preview" :key="p.host">
+          <div class="rs-host">
+            <h4 x-text="p.host"></h4>
+            <p class="router-err" x-show="p.error" x-text="p.error"></p>
+            <ul class="threat-steps"><template x-for="c in p.changes || []" :key="c"><li x-text="c"></li></template></ul>
+          </div>
+        </template>
+        <p class="faint">Danach prüft Vigilance vom Proxmox-Host, ob Ports noch antworten, die der Host weiter erreichen darf. Ports nur für Zoraxy prüfst du selbst, zum Beispiel über die Domain. Ohne „Behalten“ wird jede Änderung nach 5 Minuten zurückgenommen.</p>
+        <div class="actions">
+          <button class="btn" @click="rs.preview = null">Abbrechen</button>
+          <button class="btn btn-primary" :disabled="rs.busy || !rs.preview.some((p) => !p.error)" @click="rsApply()">Aktivieren (5 Minuten Probezeit)</button>
+        </div>
+      </div>
+    </div>
+  </template>
+
   <section class="panel">
     <div class="filters">
       <div class="seg" role="group" aria-label="Stufe">
