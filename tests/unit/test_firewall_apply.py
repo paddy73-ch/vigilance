@@ -159,3 +159,34 @@ async def test_failed_probe_is_not_reported_as_reachable(guest, monkeypatch):
     change = await fa.apply(db, {"inventory_id": inv.id, "allow": [{"proto": "tcp", "port": "22",
                                                                     "sources": ["192.168.192.0/24"]}]}, None)
     assert change.status == "pending" and "nicht geprüft" in change.message and "erreichbar" not in change.message
+
+
+@pytest.mark.asyncio
+async def test_revert_after_manual_edit_asks_then_keeps_options(guest, monkeypatch):
+    db, inv, pve = guest
+
+    async def probe(node, target, ports):
+        return {}
+    monkeypatch.setattr(fa, "probe", probe)
+    change = await fa.apply(db, {**BODY, "inventory_id": inv.id}, None)
+    await fa.confirm(db, change)
+    pve.options["policy_in"] = "DROP"  # edited by hand in Proxmox afterwards
+    with pytest.raises(fa.FirewallConflict) as exc:
+        await fa.revert(db, change, "test")
+    assert "policy_in" in exc.value.details[0] and change.status == "confirmed"
+    assert len(pve.rules) == 3  # nothing touched yet
+    await fa.revert(db, change, "test", force=True)
+    assert change.status == "reverted" and "belassen" in change.message
+    assert len(pve.rules) == 1 and pve.options["policy_in"] == "DROP" and "firewall=1" in pve.config["net0"]
+
+
+@pytest.mark.asyncio
+async def test_change_details(guest, monkeypatch):
+    db, inv, pve = guest
+
+    async def probe(node, target, ports):
+        return {}
+    monkeypatch.setattr(fa, "probe", probe)
+    d = fa.as_dict(await fa.apply(db, {**BODY, "inventory_id": inv.id}, "patrick"))
+    assert d["rules_before"] == 1 and d["options_before"] == {"enable": 0} and d["nets_changed"] == ["net0"]
+    assert d["created_by"] == "patrick" and d["plan"]["allow"][0]["port"] == "8000"

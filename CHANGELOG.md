@@ -5,6 +5,16 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.30.0 – 2026-12-02
+
+### Neu
+- **Verwaltung → Firewall-Änderungen:** alle Regeln, die Vigilance gesetzt hat, mit Zeit, Host, Ports,
+  Quellen, Status, wer, Ergebnis der Prüfung und Zustand vorher; „Rückgängig“ auch nach „Behalten“.
+- **Rückgängig mit Konfliktschutz:** Vigilance merkt sich den Zustand direkt nach der Änderung. Wurden
+  Firewall-Optionen oder Netzwerkkarte seither von Hand geändert, fragt es nach und entfernt auf Wunsch
+  nur seine eigenen Regeln, ohne die Optionen zu überschreiben. Die automatische Rücknahme nach der
+  Probezeit entfernt in diesem Fall ebenfalls nur die eigenen Regeln.
+
 ## 0.29.0 – 2026-12-02
 
 ### Neu

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block page_script %}<script defer src="/static/js/pages/firewall_history.js?v={{ asset_version }}"></script>{% endblock %}
+{% block content %}
+{% include "_admin_tabs.html" %}
+<div x-data="firewallHistory" x-cloak>
+  <section class="panel">
+    <div class="panel-head"><h2>Firewall-Änderungen</h2><span class="faint" x-text="summary()"></span></div>
+    <p class="panel-pad faint">Alle Regeln, die Vigilance in der Proxmox-Firewall von Gästen gesetzt hat. In Proxmox tragen sie den Kommentar „Vigilance #Nummer“. „Rückgängig“ entfernt nur diese Regeln und stellt Optionen und Netzwerkkarte wieder her; wurden die seither von Hand geändert, fragt Vigilance nach.</p>
+    <template x-if="changes && !changes.length">
+      <div class="empty"><h3>Noch keine Änderung</h3>
+        <p>Einschränken kannst du Ports auf der Seite <a href="/threats">Bedrohung</a>, einzeln oder im Abschnitt „Ports ohne Einschränkung“.</p></div>
+    </template>
+    <table class="rows" x-show="changes && changes.length">
+      <thead><tr><th>Zeit</th><th>Host</th><th>Regeln</th><th>Status</th><th>Von</th><th></th></tr></thead>
+      <template x-for="c in (changes || [])" :key="c.id">
+        <tbody>
+          <tr>
+            <td data-label="Zeit"><span x-text="V.date(c.created_at)"></span> <span class="faint" x-text="'#' + c.id"></span></td>
+            <td data-label="Host"><a :href="c.inventory_id ? '/hosts/' + c.inventory_id : '#'" x-text="c.host_name"></a> <span class="faint" x-text="(c.guest_type === 'lxc' ? 'CT ' : 'VM ') + c.vmid"></span></td>
+            <td data-label="Regeln"><template x-for="a in c.plan.allow" :key="a.proto + a.port">
+              <div><span class="pkg" x-text="a.proto + '/' + a.port"></span> <span x-text="a.sources.filter(Boolean).length ? 'nur von ' + a.sources.filter(Boolean).join(', ') : 'von überall'"></span></div>
+            </template></td>
+            <td data-label="Status"><span class="tag" :class="statusClass(c.status)" x-text="statusLabel(c)"></span></td>
+            <td data-label="Von" class="faint" x-text="c.created_by || ''"></td>
+            <td class="right">
+              <button class="btn btn-sm" x-show="c.status === 'pending'" @click="confirm(c)">Behalten</button>
+              <button class="btn btn-sm" x-show="c.status === 'pending' || c.status === 'confirmed'" @click="revert(c)" :disabled="busy">Rückgängig</button>
+              <button class="btn btn-sm" @click="open[c.id] = !open[c.id]" x-text="open[c.id] ? 'Schliessen' : 'Details'"></button>
+            </td>
+          </tr>
+          <template x-if="open[c.id]">
+            <tr class="sub"><td colspan="6"><div class="stack">
+              <p x-text="c.message || ''"></p>
+              <p class="faint" x-text="beforeText(c)"></p>
+              <p class="faint" x-show="c.finished_at" x-text="(c.status === 'confirmed' ? 'Behalten am ' : 'Beendet am ') + V.date(c.finished_at)"></p>
+            </div></td></tr>
+          </template>
+        </tbody>
+      </template>
+    </table>
+  </section>
+
+  <template x-if="conflict">
+    <div class="dialog-scrim" @click.self="conflict = null" @keydown.escape.window="conflict = null">
+      <div class="dialog dialog-fw" role="dialog" aria-modal="true" aria-labelledby="fwc-title">
+        <h2 id="fwc-title" x-text="'#' + conflict.change.id + ' auf ' + conflict.change.host_name + ': seither von Hand geändert'"></h2>
+        <ul class="threat-steps"><template x-for="d in conflict.details" :key="d"><li x-text="d"></li></template></ul>
+        <p>Vigilance kann nur seine eigenen Regeln entfernen und die Optionen und die Netzwerkkarte so lassen, wie sie jetzt sind.</p>
+        <div class="actions">
+          <button class="btn" @click="conflict = null">Abbrechen</button>
+          <button class="btn btn-primary" @click="revert(conflict.change, true)">Nur die Regeln entfernen</button>
+        </div>
+      </div>
+    </div>
+  </template>
+</div>
+{% endblock %}
