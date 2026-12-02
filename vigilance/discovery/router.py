@@ -270,7 +270,10 @@ async def refresh(db) -> dict:
         return {"configured": False}
     state = await asyncio.to_thread(check, cfg)
     state["checked_at"] = datetime.utcnow().isoformat() + "Z"
-    if state.get("supported") and state.get("model") and state.get("firmware"):
+    from vigilance.cve.sync import _source_enabled
+    if state.get("supported") and state.get("model") and state.get("firmware") and not _source_enabled("nvd"):
+        state["cves_error"] = "NVD-Quelle ist ausgeschaltet (Verwaltung → Quellen); Lücken der Firmware nicht geprüft."
+    elif state.get("supported") and state.get("model") and state.get("firmware"):
         try:
             cves = await firmware_cves(state["model"], state["firmware"])
             ids = [c["id"] for c in cves]

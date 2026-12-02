@@ -373,6 +373,13 @@ lists all entry points in "Aus dem Internet erreichbar", marks the ports behind 
 reachable from the internet with a high or critical finding (or EPSS ≥ 1 %) counts at least as Hoch
 (`vigilance/cve/internet.py`).
 
+**All suggestions at once.** "Ports ohne Einschränkung" on the threat page lists every listening port of a
+container or VM that no firewall restricts (not only ports with a finding), with a proposal: only Zoraxy
+if a Zoraxy route points to it, otherwise the guest's LAN (/24) plus the networks already used as sources
+in other guest rules (such as the VPN). Ports the router forwards straight to a guest stay open. Pick
+rows, adjust the sources, check the preview per host, activate: one change per host, each with the same
+probe and 5-minute trial as below.
+
 **Restricting a port.** For a port of a container or VM that no firewall restricts, "Einschränken…"
 opens a dialog: choose the sources (Zoraxy, the LAN, sources already used in other rules, or your own),
 look at the preview, activate. Vigilance (`vigilance/actions/firewall_apply.py`) adds to the guest's
@@ -390,7 +397,8 @@ other network settings).
 after each scan (`vigilance/discovery/router.py`): model and firmware, whether the router's firewall is on,
 the port forwards and UPnP mappings, SSH and web access, and which of the router's own services listen on
 all or the public address (with the firewall off, those are reachable from the internet). Firmware
-vulnerabilities come from NVD by CPE (`cpe:2.3:o:asus:<model>_firmware`), compared only within the same
+vulnerabilities come from NVD by CPE (only while the NVD source is on; it is on by default for this
+reason) (`cpe:2.3:o:asus:<model>_firmware`), compared only within the same
 firmware line (ASUS's 9.0.0.4 beta bounds are ignored for 3.0.0.4 releases), and marked if in CISA KEV.
 NVD maps only part of ASUS's advisories to models, so an empty list is no all-clear. Vigilance's public
 key must be in the router's authorized keys; Asuswrt has no read-only account, so that key gives full

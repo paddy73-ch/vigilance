@@ -21,7 +21,7 @@
                 <span class="track"></span>
               </label>
             </td>
-            <td><span class="pkg" x-text="name(s.source)"></span><div class="faint small" x-text="about(s.source)"></div></td>
+            <td><span class="pkg" x-text="name(s.source)"></span><div class="faint small" x-text="about(s.source)"></div><div class="small source-note" x-show="s.note" x-text="s.note"></div></td>
             <td data-label="Zustand"><span class="tag" :class="s.enabled ? tagClass(s) : ''" x-text="s.enabled ? stateText(s) : 'Ausgeschaltet'"></span></td>
             <td class="num" data-label="Einträge" x-text="V.n(s.entries_count)"></td>
             <td data-label="Letzter Abgleich" x-text="s.last_success_at ? V.ago(s.last_success_at) : 'nie'" :title="V.date(s.last_success_at)"></td>

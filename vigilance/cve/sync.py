@@ -43,9 +43,10 @@ def _source_enabled(source: str) -> bool:
     if source in INTEL_SOURCES:
         cfg = getattr(settings.cve_sync, source, None) if settings.cve_sync else None
         return bool((cfg or {}).get("enabled", True))
-    if source == "tailscale":
-        # Vendor source: on unless switched off; only queried when the package is installed
-        cfg = getattr(settings.cve_sync, "tailscale", None) if settings.cve_sync else None
+    if source in ("tailscale", "nvd"):
+        # tailscale: vendor source, only queried when the package is installed.
+        # nvd: also needed for the router firmware. Both on unless switched off.
+        cfg = getattr(settings.cve_sync, source, None) if settings.cve_sync else None
         return bool((cfg or {}).get("enabled", True))
     if not settings.cve_sync:
         return source in ("osv", "ghsa")

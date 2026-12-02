@@ -123,8 +123,19 @@ async def list_sources(db: AsyncSession = Depends(get_db), _: Optional[User] = D
             "last_success_at": st.last_success_at.isoformat() + "Z" if st and st.last_success_at else None,
             "error_message": st.error_message if st else None,
             "kind": "intel" if src in INTEL_SOURCES else "advisories",
+            "note": _source_note(src),
         })
     return out
+
+
+def _source_note(src: str):
+    if src != "nvd":
+        return None
+    from vigilance.cve import nvd
+    note = "Wird auch für die Lücken der Router-Firmware gebraucht; ausgeschaltet prüft Vigilance die Firmware nicht."
+    if nvd.KEY_REJECTED:
+        note += " Der NVD-Schlüssel wurde abgelehnt; Vigilance lädt ohne Schlüssel (langsamer). Neuen Schlüssel in der .env eintragen."
+    return note
 
 
 @router.put("/cve-sources/{source}")

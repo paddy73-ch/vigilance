@@ -596,3 +596,9 @@ body.is-scanning, body.is-scanning * { cursor: progress; }
 .router-card h4 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
 .row-fields { display: grid; grid-template-columns: 2fr 1fr 2fr; gap: 12px; }
 @media (max-width: 640px) { .row-fields { grid-template-columns: 1fr; } }
+.source-note { color: var(--high); margin-top: 2px; }
+.restrict-panel { margin-bottom: 20px; }
+.restrict-panel .panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.restrict-table .input-sm { min-width: 18ch; width: 100%; }
+.rs-host { margin-bottom: 10px; }
+.rs-host h4 { font-size: 14px; font-weight: 600; }

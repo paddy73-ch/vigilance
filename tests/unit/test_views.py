@@ -500,3 +500,26 @@ async def test_router_config(client):
     assert ok.status_code == 200
     r = (await client.get("/api/router")).json()
     assert r["config"]["user"] == "PE" and r["state"] is None
+
+
+@pytest.mark.asyncio
+async def test_restriction_suggestions(client, any_engine):
+    from vigilance.database.models import Inventory
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as db:
+        inv = await db.get(Inventory, client.hosts["adguard"].id)
+        inv.ip_address = "192.168.192.100"
+        sock = lambda port, proc, local="0.0.0.0": {"proto": "tcp", "port": port, "local": f"{local}:{port}", "process": proc, "loopback": local.startswith("127")}
+        inv.removal_check = json.dumps({
+            "exposure": {"supported": True, "root": True, "running": ["a"], "listening": {
+                "a": [sock("22", "sshd"), sock("3000", "AdGuardHome"), sock("25", "master", "127.0.0.1"), sock("8443", "x")]}},
+            "firewall": {"kind": "guest", "enable": True, "policy_in": "ACCEPT", "nic_firewall": True,
+                         "cluster": {"readable": True, "enable": True},
+                         "rules": [{"type": "in", "action": "ACCEPT", "proto": "tcp", "dport": "8443", "source": "10.6.0.0/24", "enable": 1},
+                                   {"type": "in", "action": "DROP", "proto": "tcp", "dport": "8443", "enable": 1}]}})
+        await db.commit()
+    d = (await client.get("/api/threats/restrictions")).json()
+    rows = {r["port"]: r for r in d["rows"] if r["host"]["name"] == "adguard"}
+    assert set(rows) == {"22", "3000"}  # 25 is loopback, 8443 already restricted
+    assert rows["22"]["sources"] == ["192.168.192.0/24", "10.6.0.0/24"] and not rows["22"]["keep_open"]
+    assert rows["22"]["state"] == "open"
