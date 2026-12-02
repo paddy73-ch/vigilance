@@ -33,6 +33,7 @@ SCRIPT = "\n".join([
     *[f"printf '@nv {k}=%s\\n' \"$(nvram get {k} 2>/dev/null)\"" for k in NVRAM_KEYS],
     "echo \"@input_policy $(iptables -S INPUT 2>/dev/null | sed -n 's/^-P INPUT //p')\"",
     "echo \"@input_rules $(iptables -S INPUT 2>/dev/null | grep -c '^-A')\"",
+    "for c in INPUT PTCSRVWAN WGSI; do iptables -S $c 2>/dev/null | grep '^-A' | sed 's/^/@rule /'; done",
     "iptables -t nat -S VSERVER 2>/dev/null | sed 's/^/@nat /'",
     "iptables -t nat -S VUPNP 2>/dev/null | grep '^-A' | sed 's/^/@upnp /'",
     "netstat -tulnp 2>/dev/null | sed 's/^/@ns /'",
@@ -49,7 +50,7 @@ def firmware_version(nv: dict) -> Optional[str]:
 
 
 def parse(output: str) -> dict:
-    nv, nat, upnp, listen = {}, [], [], []
+    nv, nat, upnp, listen, in_rules = {}, [], [], [], []
     policy, rules = None, None
     for line in (output or "").splitlines():
         if line.strip() == "@nonvram":
@@ -61,6 +62,8 @@ def parse(output: str) -> dict:
             policy = line.split(" ", 1)[1].strip() or None
         elif line.startswith("@input_rules "):
             rules = int(line.split(" ", 1)[1].strip() or 0)
+        elif line.startswith("@rule "):
+            in_rules.append(line[6:].strip())
         elif line.startswith("@nat -A VSERVER"):
             m = re.search(r"-p (\w+).*--dport (\S+).*--to-destination (\S+)", line)
             if m:
@@ -80,8 +83,12 @@ def parse(output: str) -> dict:
         if addr in ("0.0.0.0", "::", ":::", "*", "") or (wan_ip and addr == wan_ip):
             on_wan.append({**s, "port": s["local"].rpartition(":")[2], "address": addr or "*"})
     fw_on = nv.get("fw_enable_x") == "1"
-    # without the firewall every service bound to all addresses or the WAN address is reachable from outside
-    exposed = [s for s in on_wan if not fw_on or (policy or "").upper() == "ACCEPT"]
+    wan_open = wan_allowed(in_rules)
+    if wan_open is None and (not fw_on or (policy or "").upper() == "ACCEPT"):
+        exposed = on_wan  # nothing drops at the end: every service on all/WAN addresses is reachable
+    else:
+        allowed = wan_open or set()
+        exposed = [s for s in on_wan if (s["proto"].rstrip("6"), s["port"]) in allowed]
     return {
         "supported": True, "model": nv.get("productid"), "firmware": firmware_version(nv),
         "firmware_raw": "_".join(x for x in (nv.get("firmver"), nv.get("buildno"), nv.get("extendno")) if x),
@@ -91,6 +98,43 @@ def parse(output: str) -> dict:
         "wireguard": {"enabled": nv.get("wgs_enable") == "1", "port": nv.get("wgs_port")},
         "forwards": nat, "wan_services": on_wan, "exposed": exposed,
     }
+
+
+def _ports(rule: str) -> List[str]:
+    m = re.search(r"--dports? (\S+)", rule)
+    if not m:
+        return []
+    out = []
+    for part in m.group(1).split(","):
+        if ":" in part:
+            a, b = part.split(":", 1)
+            if a.isdigit() and b.isdigit() and int(b) - int(a) <= 2000:
+                out += [str(p) for p in range(int(a), int(b) + 1)]
+        elif part.isdigit():
+            out.append(part)
+    return out
+
+
+def wan_allowed(rules: List[str]) -> Optional[set]:
+    """Ports open from the WAN by the router's INPUT rules (Asuswrt: policy ACCEPT, final "-j DROP").
+
+    Returns None if the INPUT chain has no final DROP (then everything is reachable). Rules bound to the
+    LAN bridge or loopback (-i br0 / -i lo), for answers only (ESTABLISHED, sport 67 -> 68) or for ICMP are
+    not counted; ACCEPT rules in PTCSRVWAN and WGSI (WireGuard) are.
+    """
+    if not any(re.fullmatch(r"-A INPUT -j (DROP|logdrop)", r) for r in rules):
+        return None
+    allowed = set()
+    for r in rules:
+        if not re.search(r"-j ACCEPT$", r) or not re.match(r"-A (INPUT|PTCSRVWAN|WGSI) ", r):
+            continue
+        if re.search(r"(?<!! )-i (br\d*|lo|wgs\d+)\b", r) or "--state RELATED" in r or "--sport 67" in r:
+            continue
+        m = re.search(r"-p (tcp|udp)\b", r)
+        for port in _ports(r):
+            for proto in ([m.group(1)] if m else ["tcp", "udp"]):
+                allowed.add((proto, port))
+    return allowed
 
 
 def _vt(v: str) -> Tuple[int, ...]:
