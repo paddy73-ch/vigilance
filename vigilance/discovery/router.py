@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 CONFIG_KEY = "router.config"
 STATE_KEY = "router.state"
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
-NVRAM_KEYS = ("productid", "firmver", "buildno", "extendno", "fw_enable_x", "upnp_enable", "upnp_secure",
+NVRAM_KEYS = ("productid", "firmver", "buildno", "extendno", "fw_enable_x", "upnp_enable", "wan0_upnp_enable", "upnp_secure",
               "misc_http_x", "misc_httpsport_x", "sshd_enable", "sshd_pass", "wgs_enable", "wgs_port",
               "ipsec_server_enable", "vts_enable_x", "vts_rulelist", "wan0_ipaddr")
 
@@ -33,6 +33,7 @@ SCRIPT = "\n".join([
     *[f"printf '@nv {k}=%s\\n' \"$(nvram get {k} 2>/dev/null)\"" for k in NVRAM_KEYS],
     "echo \"@input_policy $(iptables -S INPUT 2>/dev/null | sed -n 's/^-P INPUT //p')\"",
     "echo \"@input_rules $(iptables -S INPUT 2>/dev/null | grep -c '^-A')\"",
+    "echo \"@upnpd $(ps 2>/dev/null | grep -c '[m]iniupnpd')\"",
     "for c in INPUT PTCSRVWAN WGSI; do iptables -S $c 2>/dev/null | grep '^-A' | sed 's/^/@rule /'; done",
     "iptables -t nat -S VSERVER 2>/dev/null | sed 's/^/@nat /'",
     "iptables -t nat -S VUPNP 2>/dev/null | grep '^-A' | sed 's/^/@upnp /'",
@@ -51,6 +52,7 @@ def firmware_version(nv: dict) -> Optional[str]:
 
 def parse(output: str) -> dict:
     nv, nat, upnp, listen, in_rules = {}, [], [], [], []
+    upnpd = None
     policy, rules = None, None
     for line in (output or "").splitlines():
         if line.strip() == "@nonvram":
@@ -62,6 +64,8 @@ def parse(output: str) -> dict:
             policy = line.split(" ", 1)[1].strip() or None
         elif line.startswith("@input_rules "):
             rules = int(line.split(" ", 1)[1].strip() or 0)
+        elif line.startswith("@upnpd "):
+            upnpd = line.split(" ", 1)[1].strip() not in ("", "0")
         elif line.startswith("@rule "):
             in_rules.append(line[6:].strip())
         elif line.startswith("@nat -A VSERVER"):
@@ -77,11 +81,16 @@ def parse(output: str) -> dict:
                 prog = next((p for p in parts[5:] if "/" in p), "-")
                 listen.append({"proto": parts[0], "local": local, "process": prog.split("/", 1)[-1].rstrip(":") or "-"})
     wan_ip = nv.get("wan0_ipaddr") or ""
-    on_wan = []
+    on_wan, seen = [], set()
     for s in listen:
         addr = s["local"].rpartition(":")[0]
         if addr in ("0.0.0.0", "::", ":::", "*", "") or (wan_ip and addr == wan_ip):
-            on_wan.append({**s, "port": s["local"].rpartition(":")[2], "address": addr or "*"})
+            port = s["local"].rpartition(":")[2]
+            key = (s["proto"].rstrip("6"), port, s["process"])
+            if key in seen:  # same service on IPv4 and IPv6
+                continue
+            seen.add(key)
+            on_wan.append({**s, "proto": s["proto"].rstrip("6"), "port": port, "address": addr or "*"})
     fw_on = nv.get("fw_enable_x") == "1"
     wan_open = wan_allowed(in_rules)
     if wan_open is None and (not fw_on or (policy or "").upper() == "ACCEPT"):
@@ -94,7 +103,10 @@ def parse(output: str) -> dict:
         "firmware_raw": "_".join(x for x in (nv.get("firmver"), nv.get("buildno"), nv.get("extendno")) if x),
         "firewall": {"enabled": fw_on, "input_policy": policy, "input_rules": rules},
         "web_from_wan": nv.get("misc_http_x") == "1", "ssh": {"mode": nv.get("sshd_enable"), "password": nv.get("sshd_pass") == "1"},
-        "upnp": {"enabled": nv.get("upnp_enable") == "1", "secure": nv.get("upnp_secure") == "1", "mappings": upnp},
+        # the web UI switch is per WAN (wan0_upnp_enable); the global upnp_enable can be a leftover.
+        # Running miniupnpd decides if known.
+        "upnp": {"enabled": upnpd if upnpd is not None else (nv.get("wan0_upnp_enable", nv.get("upnp_enable")) == "1"),
+                 "secure": nv.get("upnp_secure") == "1", "mappings": upnp},
         "wireguard": {"enabled": nv.get("wgs_enable") == "1", "port": nv.get("wgs_port")},
         "forwards": nat, "wan_services": on_wan, "exposed": exposed,
     }

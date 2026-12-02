@@ -82,3 +82,10 @@ def test_asus_final_drop():
     assert exposed == {("udp", "51821"), ("udp", "500")}  # IKE and WireGuard; not dnsmasq, cfg_server ...
     # firewall switched off: no final DROP -> everything on all/WAN addresses counts
     assert len(parse(SAMPLE)["exposed"]) == 4
+
+
+def test_upnp_per_wan_and_dedupe():
+    r = parse(SAMPLE + "@nv wan0_upnp_enable=0\n@upnpd 0\n@ns udp 0 0 0.0.0.0:51821 0.0.0.0:* -\n")
+    assert r["upnp"]["enabled"] is False  # global upnp_enable=1 is a leftover
+    assert [x["port"] for x in r["exposed"]].count("51821") == 1  # IPv4 and IPv6 listed once
+    assert parse(SAMPLE.replace("upnp_enable=1", "upnp_enable=0") + "@upnpd 1\n")["upnp"]["enabled"] is True
