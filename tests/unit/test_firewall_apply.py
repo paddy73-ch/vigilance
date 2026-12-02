@@ -147,3 +147,15 @@ async def test_node_is_refused(db_session):
     inv = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=0, name="pve", type="node", status="running")
     with pytest.raises(fa.FirewallError):
         await fa.preview(db_session, {**BODY, "inventory_id": inv.id})
+
+
+@pytest.mark.asyncio
+async def test_failed_probe_is_not_reported_as_reachable(guest, monkeypatch):
+    db, inv, pve = guest
+
+    async def probe(node, target, ports):
+        return {}  # e.g. login to the node failed
+    monkeypatch.setattr(fa, "probe", probe)
+    change = await fa.apply(db, {"inventory_id": inv.id, "allow": [{"proto": "tcp", "port": "22",
+                                                                    "sources": ["192.168.192.0/24"]}]}, None)
+    assert change.status == "pending" and "nicht geprüft" in change.message and "erreichbar" not in change.message

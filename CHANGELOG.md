@@ -5,6 +5,13 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.28.1 – 2026-12-02
+
+### Behoben
+- **Einschränken:** Die Prüfung vom Proxmox-Host meldete sich als `ssh_user` (root) statt mit dem
+  Scan-Benutzer (`host_user`, vigilance-scan) an und scheiterte; trotzdem stand „erreichbar“ in der Meldung.
+  Jetzt wird mit dem Scan-Benutzer geprüft, und die Meldung sagt nur, was tatsächlich geprüft wurde.
+
 ## 0.28.0 – 2026-12-01
 
 ### Neu
