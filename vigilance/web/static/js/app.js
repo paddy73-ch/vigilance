@@ -106,6 +106,7 @@
     if (!resp.ok) {
       const err = new Error((data && data.detail && (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail))) || "HTTP " + resp.status);
       err.status = resp.status;
+      err.data = data;
       err.cancelled = !!resp.vigilanceCancelled;
       throw err;
     }

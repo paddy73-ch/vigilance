@@ -41,6 +41,10 @@ class FirewallError(Exception):
     pass
 
 
+class _Skip(Exception):
+    pass
+
+
 def _valid_source(src: str) -> str:
     src = (src or "").strip()
     if src in ("", "alle", "*"):
@@ -236,14 +240,22 @@ async def apply(db: AsyncSession, body: dict, user: Optional[str]) -> FirewallCh
     except Exception as exc:
         change.message = f"Fehler beim Setzen: {exc}"[:500]
         await db.flush()
-        await revert(db, change, reason="Fehler beim Setzen, zurückgenommen")
+        await revert(db, change, reason="Fehler beim Setzen, zurückgenommen", force=True)
         raise FirewallError(change.message)
 
+    try:  # state right after the change: revert compares against it to spot later edits by hand
+        after = await read_state(node.name, kind, inv.vmid)
+        data = json.loads(change.before or "{}")
+        data["after"] = {"options": after["options"], "nets": after["nets"]}
+        change.before = json.dumps(data)
+        await db.flush()
+    except Exception as exc:
+        logger.warning("Could not read firewall state after change %s: %s", change.id, exc)
     await asyncio.sleep(3)  # pve-firewall picks up changes within a few seconds
     after_probe = await probe(node.name, inv.ip_address, check_ports)
     lost = [p for p in check_ports if before_probe.get(p) == "ok" and after_probe.get(p) != "ok"]
     if lost:
-        await revert(db, change, reason=f"Port {', '.join(lost)} danach nicht mehr erreichbar, sofort zurückgenommen")
+        await revert(db, change, reason=f"Port {', '.join(lost)} danach nicht mehr erreichbar, sofort zurückgenommen", force=True)
         return change
     if not check_ports:
         change.message = "Keine Prüfung möglich (kein Port für den Proxmox-Host freigegeben)"
@@ -261,10 +273,41 @@ async def apply(db: AsyncSession, body: dict, user: Optional[str]) -> FirewallCh
     return change
 
 
-async def revert(db: AsyncSession, change: FirewallChange, reason: str) -> FirewallChange:
+class FirewallConflict(FirewallError):
+    """The guest's firewall options or network card changed after Vigilance's change."""
+
+    def __init__(self, details: List[str]):
+        super().__init__("Seit der Änderung wurde von Hand geändert: " + "; ".join(details))
+        self.details = details
+
+
+def conflicts(before: dict, current: dict) -> List[str]:
+    """Differences between the state right after Vigilance's change and now (options, network cards)."""
+    after = before.get("after")
+    if not after:
+        return []
+    out = []
+    for key in sorted(set(after.get("options", {})) | set(current.get("options", {}))):
+        a, c = after.get("options", {}).get(key), current.get("options", {}).get(key)
+        if str(a) != str(c):
+            out.append(f"Option {key}: damals {a if a is not None else '–'}, jetzt {c if c is not None else '–'}")
+    for key in sorted(set(after.get("nets", {})) | set(current.get("nets", {}))):
+        if after.get("nets", {}).get(key) != current.get("nets", {}).get(key):
+            out.append(f"Netzwerkkarte {key} geändert")
+    return out
+
+
+async def revert(db: AsyncSession, change: FirewallChange, reason: str, force: bool = False) -> FirewallChange:
+    """Undo: remove the change's rules; restore options and network cards unless they were changed by
+    hand since (then FirewallConflict, unless force: only the rules are removed and the rest is kept)."""
     before = json.loads(change.before or "{}")
     base = f"/api2/json/nodes/{change.node}/{change.guest_type}/{change.vmid}"
     errors = []
+    kept = []
+    current = await read_state(change.node, change.guest_type, change.vmid)
+    diff = conflicts(before, current)
+    if diff and not force:
+        raise FirewallConflict(diff)
     client = await create_proxmox_client(change.node)
     if client is None:
         raise FirewallError("Kein Zugang zur Proxmox-API")
@@ -277,7 +320,11 @@ async def revert(db: AsyncSession, change: FirewallChange, reason: str) -> Firew
                 await client._request("DELETE", base + f"/firewall/rules/{r['pos']}")
         except Exception as exc:
             errors.append(f"Regeln: {exc}")
+        if diff:  # forced: keep the options and network cards as they are now, remove only our rules
+            kept.append("Optionen und Netzwerkkarte belassen (" + "; ".join(diff) + ")")
         try:
+            if diff:
+                raise _Skip()
             opts = before.get("options") or {}
             data = {"enable": int(opts.get("enable") or 0)}
             if opts.get("policy_in"):
@@ -285,17 +332,24 @@ async def revert(db: AsyncSession, change: FirewallChange, reason: str) -> Firew
             else:
                 data["delete"] = "policy_in"
             await client._request("PUT", base + "/firewall/options", data=data)
+        except _Skip:
+            pass
         except Exception as exc:
             errors.append(f"Optionen: {exc}")
         try:
+            if diff:
+                raise _Skip()
             current = (await client._request("GET", base + "/config")).get("data") or {}
             for key, value in (before.get("nets") or {}).items():
                 if current.get(key) != value:
                     await client._request("PUT", base + "/config", data={key: value})
+        except _Skip:
+            pass
         except Exception as exc:
             errors.append(f"Netzwerkkarte: {exc}")
     change.status = "failed" if errors else "reverted"
-    change.message = (reason + (". Fehler beim Zurücknehmen: " + "; ".join(errors) if errors else ""))[:1000]
+    note = ". ".join([reason] + kept)
+    change.message = (note + (". Fehler beim Zurücknehmen: " + "; ".join(errors) if errors else ""))[:1000]
     change.finished_at = datetime.utcnow()
     await db.flush()
     return change
@@ -316,14 +370,18 @@ async def watchdog(db: AsyncSession) -> int:
                                                          FirewallChange.deadline_at < datetime.utcnow()))).scalars().all()
     for change in due:
         try:
-            await revert(db, change, reason="Nicht bestätigt, automatisch zurückgenommen")
+            await revert(db, change, reason="Nicht bestätigt, automatisch zurückgenommen", force=True)
         except Exception as exc:
             logger.error("Firewall watchdog could not revert change %s: %s", change.id, exc)
     return len(due)
 
 
 def as_dict(c: FirewallChange) -> dict:
-    return {"id": c.id, "inventory_id": c.inventory_id, "host_name": c.host_name, "vmid": c.vmid, "status": c.status,
+    before = json.loads(c.before or "{}")
+    return {"rules_before": len(before.get("rules") or []),
+            "options_before": before.get("options"), "nets_changed": [k for k, v in (before.get("nets") or {}).items() if "firewall=1" not in str(v)],
+            "node": c.node, "guest_type": c.guest_type,
+            "id": c.id, "inventory_id": c.inventory_id, "host_name": c.host_name, "vmid": c.vmid, "status": c.status,
             "plan": json.loads(c.plan), "message": c.message, "created_by": c.created_by,
             "created_at": c.created_at.isoformat() + "Z" if c.created_at else None,
             "deadline_at": c.deadline_at.isoformat() + "Z" if c.deadline_at else None,

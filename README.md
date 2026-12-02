@@ -389,7 +389,10 @@ ACCEPT, so all other ports stay as they are; a missing `firewall=1` on the netwo
 guest's network may drop for a moment). If the Proxmox node is among the allowed sources, Vigilance checks
 from the node that the port still answers and undoes the change at once if not. Every change waits for
 "Behalten"; without it a watchdog undoes it after 5 minutes. "Rückgängig" removes only the rules with
-the change's marker and restores the options and the network card. The node and the datacenter firewall
+the change's marker and restores the options and the network card. All changes are listed under
+Verwaltung → Firewall-Änderungen (time, host, ports, sources, status, who, result, state before), each
+active one with "Rückgängig". If the guest's firewall options or network card were changed by hand
+since, Vigilance asks first and can then remove only its own rules, leaving the rest as it is now. The node and the datacenter firewall
 are never changed. Needs `VM.Config.Network` for the token (this right also allows changing the guests'
 other network settings).
 
