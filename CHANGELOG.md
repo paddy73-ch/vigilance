@@ -5,6 +5,13 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.1 – 2026-12-03
+
+### Behoben
+- **„Vorschläge umsetzen“ auf der Übersicht ohne gestoppte Container:** Der Knopf zählte nur laufende Hosts,
+  obwohl Vigilance gestoppte Container seit 0.34.0 für Updates startet. Jetzt sind sie dabei. „Vorschläge auf
+  allen Containern“ auf der Seite Hosts bleibt bei den laufenden.
+
 ## 0.34.0 – 2026-12-03
 
 ### Neu

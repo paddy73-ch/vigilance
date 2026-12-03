@@ -554,3 +554,15 @@ async def test_stopped_container_started_scanned_and_shut_down(db_session, monke
     assert events == ["start", "ready", "apt", "scan wait=True", "shutdown"]
     assert run.status == "ok" and "gestartet" in run.output and "heruntergefahren" in run.output
     assert ct.status == "stopped"
+
+
+@pytest.mark.asyncio
+async def test_available_includes_stopped_containers(client, monkeypatch):
+    seen = []
+
+    async def fake(db, invs):
+        seen.extend(i.name for i in invs)
+        return []
+    monkeypatch.setattr(runner, "hosts_with_suggestions", fake)
+    await client.get("/api/actions/available")
+    assert "box" in seen  # the stopped container of the test data
