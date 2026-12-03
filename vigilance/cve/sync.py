@@ -173,8 +173,9 @@ class CVESyncOrchestrator:
         # the other sources should not wait for it
         if "nvd" in wanted:
             cfg = settings.cve_sync.nvd if settings.cve_sync else {}
+            keep = (lambda c: cve_affects_names(c, names)) if names is not None else None
             results["nvd"] = await self._sync_source(
-                "nvd", lambda: sync_nvd(30, max_pages=cfg.get("max_pages", 0)), names)
+                "nvd", lambda: sync_nvd(30, max_pages=cfg.get("max_pages", 0), keep=keep), names)
 
         if self._rolled_back:
             # A rollback expires all loaded objects; reload before matching (no lazy loads in async).

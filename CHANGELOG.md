@@ -5,6 +5,14 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.32.1 – 2026-12-03
+
+### Behoben
+- **Vigilance startete während des NVD-Abgleichs neu (Speicher):** Der Abgleich hielt alle Einträge eines
+  vollen NVD-Durchlaufs (mehrere hunderttausend) im Speicher und filterte erst danach auf die installierten
+  Pakete. Das überschritt das Speicherlimit des Containers (1 GB); der Kernel beendete den Server. Jetzt wird
+  jede Seite sofort gefiltert, im Speicher bleiben nur die passenden Einträge.
+
 ## 0.32.0 – 2026-12-03
 
 ### Neu

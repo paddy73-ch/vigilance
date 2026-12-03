@@ -2,7 +2,7 @@ import asyncio
 import logging
 import time
 from datetime import datetime, timedelta
-from typing import List, Optional
+from typing import Callable, List, Optional
 from urllib.parse import urlencode
 import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential
@@ -123,14 +123,18 @@ class NVDClient:
         wait=wait_exponential(multiplier=1, min=30, max=120),
         stop=stop_after_attempt(3),
     )
-    async def fetch_recent_cves(self, days: int = 30, max_pages: int = 0) -> List[CVEData]:
+    async def fetch_recent_cves(self, days: int = 30, max_pages: int = 0,
+                                keep: Optional[Callable[[CVEData], bool]] = None) -> List[CVEData]:
         """Fetch CVEs from NVD from the last N days.
         
         Args:
             days: Number of days back to fetch (ignored if max_pages > 0, which fetches latest)
             max_pages: Maximum pages to fetch (0 = no limit, fetch all available)
+            keep: filter applied page by page. A full pass is several hundred thousand CVEs; keeping all of
+                them in memory before filtering exceeded the container's memory limit.
         """
         all_cves = []
+        seen = 0
         start_index = 0
         results_per_page = 2000
         fallback_latest = False
@@ -181,9 +185,12 @@ class NVDClient:
             for vuln in vulns:
                 cve = self._parse_cve(vuln)
                 if cve:
-                    all_cves.append(cve)
+                    seen += 1
+                    if keep is None or keep(cve):
+                        all_cves.append(cve)
 
             total_results = data.get("totalResults", 0)
+            del data, vulns
             pages_fetched += 1
             
             if fallback_latest or latest_only:
@@ -196,7 +203,7 @@ class NVDClient:
             
             start_index += results_per_page
 
-        logger.info(f"Fetched {len(all_cves)} CVEs from NVD ({pages_fetched} pages)")
+        logger.info(f"Fetched {seen} CVEs from NVD ({pages_fetched} pages), kept {len(all_cves)}")
         return all_cves
 
     def _parse_cve(self, vuln: dict) -> Optional[CVEData]:
@@ -284,10 +291,11 @@ class NVDClient:
             return None
 
 
-async def sync_nvd(days: int = 30, max_pages: int = 0) -> List[CVEData]:
-    """Sync recent CVEs from NVD."""
+async def sync_nvd(days: int = 30, max_pages: int = 0,
+                   keep: Optional[Callable[[CVEData], bool]] = None) -> List[CVEData]:
+    """Sync recent CVEs from NVD; ``keep`` filters page by page (see fetch_recent_cves)."""
     client = NVDClient()
     try:
-        return await client.fetch_recent_cves(days, max_pages)
+        return await client.fetch_recent_cves(days, max_pages, keep)
     finally:
         await client.close()

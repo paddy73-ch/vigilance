@@ -76,3 +76,25 @@ async def test_nvd_key_from_ui(client, monkeypatch):
     r = await client.delete("/api/cve-sources/nvd/key", headers=AUTH)
     assert r.json()["origin"] == "env" and nvd.settings.nvd_api_key == "env-key-0000000000000000"
     assert (await client.put("/api/cve-sources/nvd/key", json={"api_key": good})).status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_keep_filters_page_by_page(no_sleep, monkeypatch):
+    monkeypatch.setattr(nvd.settings, "nvd_api_key", "", raising=False)
+
+    def item(i):
+        return {"cve": {"id": f"CVE-2026-{i:04d}", "published": "2026-01-01T00:00:00.000",
+                        "lastModified": "2026-01-02T00:00:00.000",
+                        "descriptions": [{"lang": "en", "value": "x"}]}}
+
+    def handler(request):
+        start = int(request.url.params["startIndex"])
+        return httpx.Response(200, json={"totalResults": 4000,
+                                         "vulnerabilities": [item(start + i) for i in range(3)]})
+    c = nvd.NVDClient()
+    c.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        kept = await c.fetch_recent_cves(30, keep=lambda cve: cve.cve_id.endswith("0001"))
+    finally:
+        await c.close()
+    assert [k.cve_id for k in kept] == ["CVE-2026-0001"]
