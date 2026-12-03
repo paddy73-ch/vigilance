@@ -572,6 +572,22 @@ def _finding_row(f: F, t: T, c: C) -> dict:
     }
 
 
+async def ssh_section(db: AsyncSession, inv) -> Optional[dict]:
+    """SSH server in a container: does port 22 listen, and does Vigilance need it (pct mode)?"""
+    if not inv or inv.type != "lxc":
+        return None
+    from vigilance.discovery import access
+    from vigilance.database.models import ProxmoxNode
+    try:
+        ex = (json.loads(inv.removal_check or "{}") or {}).get("exposure") or {}
+    except ValueError:
+        ex = {}
+    socks = [x for lst in (ex.get("listening") or {}).values() for x in lst]
+    listening = any(str(x.get("port")) == "22" and not x.get("loopback") for x in socks) if ex.get("root") else None
+    node = await db.get(ProxmoxNode, inv.proxmox_node_id)
+    return {"listening": listening, "pct": access.mode_for(node.name if node else None) == "pct"}
+
+
 @router.get("/hosts/{inventory_id}")
 async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
                    _: Optional[User] = Depends(get_current_user_optional)):
@@ -659,6 +675,7 @@ async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
         "remove_simulation": f"apt-get -s purge {' '.join(remove)}" if remove else None,
         "remove_risk": removal_risk(inv.removal_check if inv else None, remove) if remove else None,
         "kernel": kernel_section(inv),
+        "ssh_server": await ssh_section(db, inv),
         "build_tools": await build_section(db, inv),
         "foreign_sources": foreign_sources(inv.upgrade_check if inv else None, {
             n: v for n, v in (await db.execute(

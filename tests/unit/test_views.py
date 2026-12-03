@@ -523,3 +523,22 @@ async def test_restriction_suggestions(client, any_engine):
     assert set(rows) == {"22", "3000"}  # 25 is loopback, 8443 already restricted
     assert rows["22"]["sources"] == ["192.168.192.0/24", "10.6.0.0/24"] and not rows["22"]["keep_open"]
     assert rows["22"]["state"] == "open"
+
+
+@pytest.mark.asyncio
+async def test_restriction_on_zoraxy_host_itself_stays_open(client, any_engine):
+    """Zoraxy routes to its own host over loopback: no "only Zoraxy" proposal there."""
+    from vigilance.database.models import Inventory
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as db:
+        inv = await db.get(Inventory, client.hosts["adguard"].id)
+        inv.ip_address = "192.168.192.101"
+        sock = {"proto": "tcp", "port": "8000", "local": "0.0.0.0:8000", "process": "docker-proxy", "loopback": False}
+        inv.removal_check = json.dumps({"exposure": {
+            "supported": True, "root": True, "running": ["a"], "listening": {"a": [sock]},
+            "zoraxy": {"filters": {"default": {"whitelist": False}}, "routes": [
+                {"domain": "zoraxy.example.ch", "disabled": False, "filter": "default",
+                 "origins": ["192.168.192.101:8000"], "auth": 0}]}}})
+        await db.commit()
+    rows = [r for r in (await client.get("/api/threats/restrictions")).json()["rows"] if r["port"] == "8000"]
+    assert len(rows) == 1 and rows[0]["keep_open"] and rows[0]["sources"] == [] and "Loopback" in rows[0]["why"]

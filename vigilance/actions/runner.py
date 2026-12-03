@@ -34,7 +34,41 @@ from vigilance.database.models import ActionRun, DiscoveredTool, Inventory, Prox
 
 logger = logging.getLogger(__name__)
 
-KINDS = ("suggested", "full_upgrade", "kernel_cleanup")
+KINDS = ("suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on")
+SSH_KINDS = ("ssh_off", "ssh_on")
+SSH_STATE = "/var/lib/vigilance/ssh-units"
+# Does an SSH server still listen? With ss: sshd on any port, or anything on port 22 (socket
+# activation shows systemd there). Without ss: any SSH unit active or an sshd process running.
+SSH_LISTENING = """ssh_listening() {
+  if command -v ss >/dev/null 2>&1; then
+    ss -Hltnp 2>/dev/null | grep -q '"sshd"' && return 0
+    ss -Hltn 2>/dev/null | awk '{print $4}' | grep -qE ':22$'
+  else
+    systemctl is-active -q ssh.socket 2>/dev/null || systemctl is-active -q ssh.service 2>/dev/null || pgrep -x sshd >/dev/null 2>&1
+  fi
+}
+"""
+# Stop and disable the SSH server; remember each unit's state ("enabled" or only "active"), so
+# "ssh_on" restores exactly that and does not change the boot state of a unit that was only running.
+SSH_OFF = SSH_LISTENING + f"""st={SSH_STATE}; mkdir -p "$(dirname "$st")"; : > "$st"
+for u in ssh.socket ssh.service; do
+  systemctl cat "$u" >/dev/null 2>&1 || continue
+  if systemctl is-enabled -q "$u" 2>/dev/null; then echo "$u enabled" >> "$st"
+  elif systemctl is-active -q "$u" 2>/dev/null; then echo "$u active" >> "$st"; fi
+  systemctl disable --now "$u" || true
+done
+sleep 1
+if ssh_listening; then echo "SSH-Server lauscht noch"; exit 1; fi
+echo "SSH-Dienst aus. Gemerkt zum Wiedereinschalten: $(cut -d' ' -f1 "$st" | tr '\\n' ' ')"
+"""
+SSH_ON = SSH_LISTENING + f"""st={SSH_STATE}; [ -s "$st" ] || echo "ssh.service enabled" > "$st"
+while read -r u how; do
+  [ -n "$u" ] || continue
+  if [ "$how" = enabled ]; then systemctl enable --now "$u"; else systemctl start "$u"; fi
+done < "$st"
+sleep 1
+if ssh_listening; then echo "SSH-Server lauscht wieder ($(cut -d' ' -f1 "$st" | tr '\\n' ' '))"; else echo "SSH-Server lauscht nicht"; exit 1; fi
+"""
 NODE_KINDS = ("suggested", "full_upgrade")
 DPKG_OPTS = "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 APT_ENV = ("export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1 "
@@ -171,6 +205,19 @@ async def plan(db: AsyncSession, inv: Inventory, kind: str) -> dict:
         # Proxmox documents dist-upgrade (same as full-upgrade) for the host
         result["commands"] = [f"{sudo}apt-get update",
                               f"{sudo}apt-get -y {DPKG_OPTS} {'dist-upgrade' if node else 'full-upgrade'}"]
+        return result
+
+    if kind in SSH_KINDS:
+        from vigilance.discovery import access
+        if inv.type != "lxc":
+            result["blocked"] = "Nur für Container; VMs brauchen SSH für den Zugang."
+            return result
+        pnode = await db.get(ProxmoxNode, inv.proxmox_node_id)
+        if access.mode_for(pnode.name if pnode else None) != "pct":
+            result["blocked"] = ("Vigilance greift per SSH auf diesen Container zu. Erst unter Einstellungen, "
+                                 "Proxmox und SSH, auf „Über den Proxmox-Host (pct)“ umstellen.")
+            return result
+        result["commands"] = [SSH_OFF if kind == "ssh_off" else SSH_ON]
         return result
 
     if kind == "kernel_cleanup":
@@ -347,6 +394,11 @@ async def preview(db: AsyncSession, inventories: List[Inventory], kind: str) -> 
 
     async def simulate(p):
         if p["host_id"] not in targets:
+            return p
+        if kind in SSH_KINDS:  # nothing to simulate: show what will happen
+            p["note"] = ("Stoppt den SSH-Server und schaltet ihn beim Start ab (ssh.socket / ssh.service); merkt sich, "
+                         "was an war. Zugang bleibt über „pct enter“ auf dem Proxmox-Host.") if kind == "ssh_off" else \
+                        "Schaltet die zuvor abgeschalteten SSH-Einheiten wieder ein."
             return p
         if p.get("type") == "node":
             check = await _run(targets[p["host_id"]], SUDO_CHECK, 30)

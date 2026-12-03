@@ -89,13 +89,16 @@ document.addEventListener("alpine:init", () => {
     openRestrict(o, k) {
       const opts = [];
       const add = (value, label) => { if (value && !opts.some((x) => x.value === value)) opts.push({ value, label }); };
-      const viaZoraxy = (k.internet || []).some((e) => e.via === "Zoraxy");
-      if (this.data.zoraxy_ip) add(this.data.zoraxy_ip, "Zoraxy (" + this.data.zoraxy_ip + ")" + (viaZoraxy ? ", Route vorhanden" : ""));
+      // On the Zoraxy host itself Zoraxy reaches the port over loopback, not through the firewall:
+      // "only Zoraxy" would just lock out direct access by IP, so it is not offered there.
+      const self = !!this.data.zoraxy_ip && o.host_ip === this.data.zoraxy_ip;
+      const viaZoraxy = !self && (k.internet || []).some((e) => e.via === "Zoraxy");
+      if (this.data.zoraxy_ip && !self) add(this.data.zoraxy_ip, "Zoraxy (" + this.data.zoraxy_ip + ")" + (viaZoraxy ? ", Route vorhanden" : ""));
       if (o.host_ip) add(o.host_ip.split(".").slice(0, 3).join(".") + ".0/24", "LAN (" + o.host_ip.split(".").slice(0, 3).join(".") + ".0/24)");
       for (const src of this.data.fw_sources || []) add(src, src + " (aus bestehenden Regeln)");
       this.fw = { host: o.host, ip: o.host_ip, proto: k.proto, port: String(k.port), options: opts,
         sources: viaZoraxy && this.data.zoraxy_ip ? [this.data.zoraxy_ip] : [], custom: "", preview: null, busy: false,
-        note: viaZoraxy ? "nur via Zoraxy" : "", viaInternet: (k.internet || []).some((e) => e.internet && e.via === "Zoraxy") };
+        note: viaZoraxy ? "nur via Zoraxy" : (self ? "Zoraxy-Host: Zoraxy greift über Loopback zu, eine Regel „nur Zoraxy“ würde nur den Direktzugriff per IP sperren." : ""), viaInternet: (k.internet || []).some((e) => e.internet && e.via === "Zoraxy") };
     },
     chosenSources() { return [...this.fw.sources, ...(this.fw.custom ? [this.fw.custom] : [])]; },
     body() {

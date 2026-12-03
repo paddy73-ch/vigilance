@@ -33,6 +33,20 @@
           <button class="btn" @click="$dispatch('open-actions', { kind: 'full_upgrade', hostIds: [h.id], title: h.name })" x-text="h.type === 'node' ? 'dist-upgrade' : 'Vollständiges Upgrade'"></button>
         </div>
       </template>
+      <template x-if="h.ssh_server">
+        <section class="panel panel-pad stack">
+          <div class="action-bar">
+            <div class="grow">
+              <h2>SSH im Container</h2>
+              <p class="muted mt-6" x-text="sshText(h.ssh_server)"></p>
+            </div>
+            <button class="btn" x-show="h.ssh_server.pct && h.ssh_server.listening !== false && h.status === 'running'"
+                    @click="$dispatch('open-actions', { kind: 'ssh_off', hostIds: [h.id], title: h.name })">SSH-Dienst abschalten</button>
+            <button class="btn" x-show="h.ssh_server.listening === false && h.status === 'running'"
+                    @click="$dispatch('open-actions', { kind: 'ssh_on', hostIds: [h.id], title: h.name })">SSH-Dienst einschalten</button>
+          </div>
+        </section>
+      </template>
       <template x-if="h.kernel">
         <section class="panel panel-pad stack">
           <div class="action-bar">

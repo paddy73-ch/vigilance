@@ -1,5 +1,12 @@
 document.addEventListener("alpine:init", () => {
   Alpine.data("hostPage", (id) => ({
+    sshText(x) {
+      if (x.listening === null) return "Ob SSH lauscht, ist unbekannt (noch kein Scan mit Einsatzprüfung).";
+      if (!x.listening) return "Der SSH-Server lauscht nicht (Port 22). Zugang über „pct enter“ auf dem Proxmox-Host.";
+      return x.pct
+        ? "Der SSH-Server lauscht auf Port 22. Vigilance braucht ihn nicht (Zugang über pct). Wenn du selbst nicht per SSH hineingehst, kannst du ihn abschalten; „pct enter <ID>“ auf dem Proxmox-Host bleibt."
+        : "Der SSH-Server lauscht auf Port 22. Vigilance greift per SSH zu; abschalten geht erst, wenn dieser Knoten auf pct umgestellt ist.";
+    },
     h: null,
     error: null,
     open: {},

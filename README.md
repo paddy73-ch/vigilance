@@ -425,6 +425,12 @@ what `apt-get -s` says would change.
   host), non-interactive, existing configuration files are kept.
 - **Kernel aufräumen** (containers only): a container always runs the host's kernel, so kernel
   packages in it are never loaded. They come in e.g. with the `wireguard` meta package.
+- **SSH-Dienst abschalten / einschalten** (containers only, and only if the node uses `pct`): on the host
+  page, panel "SSH im Container". Vigilance does not need sshd in a container it reaches through `pct
+  exec`. The action runs `systemctl disable --now` for `ssh.socket` and `ssh.service` (whichever exists
+  and is enabled or active), notes them in `/var/lib/vigilance/ssh-units` and checks that port 22 no
+  longer listens. "Einschalten" enables the noted units again. The package stays installed, so apt
+  updates keep working; you still get in with `pct enter <id>` on the Proxmox host.
 
 Containers (through `pct exec` or by SSH) and VMs switched on for scanning are changed as root. "All" on
 the Hosts page means all running containers and those VMs, never the Proxmox host. With "Vorher Snapshot

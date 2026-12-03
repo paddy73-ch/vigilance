@@ -66,7 +66,7 @@ class DiscoveryOrchestrator:
         await load_vm_overrides(self.db)  # VMs switched on/off in the UI (the CLI runs in its own process)
         await access.load(self.db)  # pct or ssh per node, as switched in the UI
 
-        # Make sure this instance has an SSH key (distribution to the LXCs happens via Ansible)
+        # Make sure this instance has an SSH key (distributing it is up to the admin)
         ssh_pub_key = ensure_ssh_key()
         logger.info("SSH key: %s", ssh_pub_key.split()[-1] if ssh_pub_key else "missing")
 
