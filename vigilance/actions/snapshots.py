@@ -48,6 +48,28 @@ def _reason(exc: Exception) -> str:
     return (m.group(1) if m else text)[:300]
 
 
+async def can_snapshot(node: ProxmoxNode, inv: Inventory) -> Tuple[Optional[bool], Optional[str]]:
+    """Ask Proxmox whether the guest can be snapshotted (feature check, read-only, VM.Audit).
+    (True, None), (False, reason) or (None, None) if Proxmox could not be asked."""
+    try:
+        async with ProxmoxClient(node) as client:
+            res = await client._request("GET", f"/api2/json/nodes/{node.name}/{_kind(inv)}/{inv.vmid}/feature",
+                                        params={"feature": "snapshot"})
+            if (res.get("data") or {}).get("hasFeature"):
+                return True, None
+            reason = "der Speicher des Gasts unterstützt keine Snapshots"
+            if inv.type == "lxc":  # the usual cause: a bind mount (host directory) cannot be snapshotted
+                cfg = await client.get_lxc_config(node.name, inv.vmid)
+                binds = [str(v).split(",")[0] for k, v in cfg.items()
+                         if re.fullmatch(r"mp\d+", k) and str(v).startswith("/")]
+                if binds:
+                    reason = "Bind-Mount " + ", ".join(binds) + " (Verzeichnis des Proxmox-Hosts) lässt keinen Snapshot zu"
+            return False, reason
+    except Exception as exc:
+        logger.info("Snapshot feature check for %s failed: %s", inv.name, exc)
+        return None, None
+
+
 async def create(node: ProxmoxNode, inv: Inventory, name: str) -> Tuple[bool, Optional[str]]:
     """Create the snapshot and wait for it. (True, None) or (False, reason)."""
     path = f"/api2/json/nodes/{node.name}/{_kind(inv)}/{inv.vmid}/snapshot"

@@ -5,6 +5,15 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.33.3 – 2026-12-03
+
+### Behoben
+- **„Snapshot fehlgeschlagen: snapshot feature is not available“ erst beim Ausführen:** Die Vorschau fragt
+  Proxmox jetzt für jeden Container und jede VM, ob ein Snapshot möglich ist (nur lesend). Wenn nicht, steht
+  der Grund beim Host (z. B. ein Bind-Mount, also ein Verzeichnis des Proxmox-Hosts im Container), und der
+  Host ist nicht angehakt. Hakt man ihn an, wird er ohne Snapshot geändert; die anderen behalten ihren
+  Snapshot. Ohne „Vorher Snapshot anlegen“ sind solche Hosts normal angehakt.
+
 ## 0.33.2 – 2026-12-03
 
 ### Behoben

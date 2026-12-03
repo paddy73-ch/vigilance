@@ -23,6 +23,8 @@ class ActionRequest(BaseModel):
     confirm_host: bool = False
     # Snapshot of each container / VM right before its commands run (not possible for the Proxmox host)
     snapshot: bool = True
+    # hosts to change without a snapshot although "snapshot" is on (Proxmox cannot snapshot them)
+    no_snapshot_ids: List[int] = Field(default_factory=list)
 
 
 async def _targets(db: AsyncSession, host_ids: Optional[List[int]]) -> List[Inventory]:
@@ -78,7 +80,8 @@ async def execute(body: ActionRequest, db: AsyncSession = Depends(get_db), user:
     if any(i.type == "node" for i in targets) and not body.confirm_host:
         raise HTTPException(status_code=400, detail="Für den Proxmox-Host ist eine ausdrückliche Bestätigung nötig.")
     try:
-        batch_id = await runner.start_batch(db, targets, body.kind, user.username, snapshot=body.snapshot)
+        batch_id = await runner.start_batch(db, targets, body.kind, user.username, snapshot=body.snapshot,
+                                           no_snapshot=set(body.no_snapshot_ids))
     except runner.ActionBusy:
         raise HTTPException(status_code=409, detail="Es läuft bereits eine Aktion. Bitte warten, bis sie fertig ist.")
     return {"batch_id": batch_id}
