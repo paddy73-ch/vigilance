@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta
 from typing import List, Optional
 from urllib.parse import urlencode
@@ -14,6 +15,41 @@ logger = logging.getLogger(__name__)
 
 # set when NVD rejected the configured key; shown on the sources page
 KEY_REJECTED = False
+
+# NVD allows 5 requests per rolling 30 s without a key and 50 with one, and asks clients to sleep 6 s
+# between requests (https://nvd.nist.gov/developers/start-here). One gate for every NVD request of this
+# process (CVE sync and router firmware lookup), so they do not use up each other's budget.
+KEYLESS_INTERVAL = 6.0
+KEY_INTERVAL = 1.0
+RATE_STATUSES = (403, 429, 503)  # NVD's firewall answers rate limits with 403 or 429
+RATE_RETRIES = 5
+_last_request = 0.0
+_gate: Optional[asyncio.Lock] = None
+
+
+def _has_key() -> bool:
+    return bool(getattr(settings, "nvd_api_key", "")) and not KEY_REJECTED
+
+
+async def throttle(keyless: bool = False) -> None:
+    """Wait until the next NVD request is allowed."""
+    global _last_request, _gate
+    if _gate is None:
+        _gate = asyncio.Lock()
+    async with _gate:
+        interval = KEY_INTERVAL if (_has_key() and not keyless) else KEYLESS_INTERVAL
+        wait = interval - (time.monotonic() - _last_request)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        _last_request = time.monotonic()
+
+
+def backoff_seconds(response: httpx.Response, attempt: int) -> float:
+    """How long to wait after a rate-limit answer: Retry-After if given, else 30 s, 60 s, … (max 120 s)."""
+    try:
+        return min(max(float(response.headers.get("Retry-After", "")), 1.0), 120.0)
+    except ValueError:
+        return min(30.0 * (attempt + 1), 120.0)
 
 
 class NVDClient:
@@ -51,8 +87,20 @@ class NVDClient:
         finally:
             os.unlink(header_path)
 
+    async def _get(self, params: dict) -> httpx.Response:
+        """One page, paced by the shared gate; a rate-limit answer is waited out and the same page asked again."""
+        for attempt in range(RATE_RETRIES + 1):
+            await throttle()
+            response = await self.client.get(self.BASE_URL, params=params)
+            if response.status_code not in RATE_STATUSES or attempt == RATE_RETRIES:
+                return response
+            wait = backoff_seconds(response, attempt)
+            logger.info(f"NVD answered {response.status_code} at startIndex={params.get('startIndex')}; waiting {wait:.0f} s")
+            await asyncio.sleep(wait)
+        return response
+
     @retry(
-        wait=wait_exponential(multiplier=1, min=2, max=60),
+        wait=wait_exponential(multiplier=1, min=30, max=120),
         stop=stop_after_attempt(3),
     )
     async def fetch_recent_cves(self, days: int = 30, max_pages: int = 0) -> List[CVEData]:
@@ -86,7 +134,7 @@ class NVDClient:
                     "pubEndDate": end_date.strftime("%Y-%m-%dT%H:%M:%S.000"),
                 })
 
-            response = await self.client.get(self.BASE_URL, params=params)
+            response = await self._get(params)
             if response.status_code == 404 and "apiKey" in self.client.headers:
                 # an invalid or expired key makes NVD answer 404 for everything: go on without it
                 global KEY_REJECTED
@@ -95,10 +143,11 @@ class NVDClient:
                 headers = {k: v for k, v in self.client.headers.items() if k.lower() != "apikey"}
                 await self.client.aclose()
                 self.client = httpx.AsyncClient(timeout=60.0, headers=headers, trust_env=False)
-                response = await self.client.get(self.BASE_URL, params=params)
+                response = await self._get(params)
             if response.status_code == 404:
                 if start_index == 0:
                     logger.warning("NVD returned 404; retrying latest page")
+                    await throttle()
                     data = await self._fallback_json({"startIndex": 0, "resultsPerPage": results_per_page})
                     fallback_latest = True
                 else:

@@ -214,7 +214,7 @@ in `.env`. Set `VIGILANCE_PUBLIC_URL` to get a link to the host in each message.
 | `VIGILANCE_GOTIFY_DIGEST_MODE` | One digest instead of single messages | `false` |
 | `VIGILANCE_CVE_SYNC_INTERVAL_HOURS` | Advisory sync interval | `6` |
 | `VIGILANCE_SCAN_INTERVAL_HOURS` | Scan interval | `24` |
-| `VIGILANCE_NVD_API_KEY` | NVD API key (only if NVD is switched on) | – |
+| `VIGILANCE_NVD_API_KEY` | NVD API key (only if NVD is switched on). Without one NVD allows 5 requests per 30 s; Vigilance then waits 6 s between requests and a full NVD pass takes about a quarter of an hour (it runs after all other sources). A key that NVD rejects is dropped for the run. | – |
 | `VIGILANCE_GITHUB_TOKEN` | GitHub token for GHSA (higher rate limit) | – |
 | `VIGILANCE_SSH_TIMEOUT` | SSH timeout in seconds | `30` |
 | `VIGILANCE_SSH_PARALLEL_JOBS` | Hosts scanned at the same time (via `pct`: at most 8 per node) | `10` |
