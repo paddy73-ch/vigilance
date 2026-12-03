@@ -747,6 +747,9 @@ async def overview(db: AsyncSession = Depends(get_db), _: Optional[User] = Depen
     last_scan = (await db.execute(
         select(ScanRun).where(ScanRun.scan_type != "cve_sync").order_by(ScanRun.started_at.desc()).limit(1)
     )).scalar_one_or_none()
+    # start of the newest finished scan: changes made after it are not in the data yet (overview buttons)
+    fresh_since = await db.scalar(
+        select(func.max(ScanRun.started_at)).where(ScanRun.scan_type != "cve_sync", ScanRun.status == "completed"))
     sources = [s for s in annotate_enabled((await db.execute(select(CVESyncStatus))).scalars().all()) if s.enabled]
     snaps = (await db.execute(
         select(FindingSnapshot).where(FindingSnapshot.day >= (now - timedelta(days=30)).date()).order_by(FindingSnapshot.day)
@@ -770,6 +773,7 @@ async def overview(db: AsyncSession = Depends(get_db), _: Optional[User] = Depen
                               if (r.package, r.version) in obsolete_pkgs else r.package)}
             for r in top
         ],
+        "data_since": _iso(fresh_since),
         "last_scan": None if not last_scan else {
             "id": last_scan.id, "status": last_scan.status, "started_at": _iso(last_scan.started_at),
             "completed_at": _iso(last_scan.completed_at), "error": last_scan.error_message,

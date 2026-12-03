@@ -23,6 +23,8 @@ document.addEventListener("alpine:init", () => {
     data: null,
     suggested: null,     // host ids where "Vorschläge umsetzen" would run something
     restrictions: null,  // rows of "Ports ohne Einschränkung" (threat page)
+    recentRuns: [],      // recent action runs and firewall changes: done after the last finished scan?
+    recentFw: [],
     error: null,
     busy: false,
     timer: null,
@@ -47,6 +49,18 @@ document.addEventListener("alpine:init", () => {
       }
       try { this.suggested = (await V.api("/api/actions/available")).suggested; } catch (e) { this.suggested = []; }
       try { this.restrictions = (await V.api("/api/threats/restrictions")).rows; } catch (e) { this.restrictions = []; }
+      try { this.recentRuns = await V.api("/api/actions?limit=100"); } catch (e) { this.recentRuns = []; }
+      try { this.recentFw = (await V.api("/api/firewall/changes")).changes; } catch (e) { this.recentFw = []; }
+    },
+
+    // Something of this kind was done after the newest finished scan started: the counts still show the
+    // state before it, so the button waits for the next scan.
+    waitsForScan(kinds) {
+      const since = this.data && this.data.data_since ? new Date(this.data.data_since).getTime() : 0;
+      const after = (iso) => iso && new Date(iso).getTime() > since;
+      const runs = Array.isArray(this.recentRuns) ? this.recentRuns : (this.recentRuns.runs || []);
+      if (kinds === "firewall") return this.recentFw.some((c) => c.status !== "failed" && after(c.created_at));
+      return runs.some((r) => kinds.includes(r.kind) && ["ok", "running", "queued"].includes(r.status) && after(r.created_at));
     },
 
     // The buttons beside the summary: everything Vigilance can do about what it found. Greyed out when
@@ -61,19 +75,21 @@ document.addEventListener("alpine:init", () => {
       const ssh = [...new Set(rows.filter((r) => r.ssh_off && !r.pending).map((r) => r.host.id))];
       const ports = rows.filter((r) => !r.keep_open && !r.ssh_off && !r.pending);
       const loading = (x) => x === null;
+      const waiting = "erledigt, wartet auf den nächsten Scan" + (this.scanning() ? " (läuft)" : "");
+      const wait = (a, kinds) => (a.ready && this.waitsForScan(kinds) ? { ...a, ready: false, note: waiting } : a);
       return [
-        { key: "suggested", label: "Vorschläge umsetzen", ready: sug.length > 0,
+        wait({ key: "suggested", label: "Vorschläge umsetzen", ready: sug.length > 0,
           note: loading(this.suggested) ? "prüfe …" : (sug.length ? "Updates und Altpakete auf " + V.plural(sug.length, "Host", "Hosts") + ": " + list(sug) : "nichts zu tun"),
-          open: { kind: "suggested", hostIds: sug, title: V.plural(sug.length, "Host", "Hosts") } },
-        { key: "kernel", label: "Kernel entfernen", ready: kernels.length > 0,
+          open: { kind: "suggested", hostIds: sug, title: V.plural(sug.length, "Host", "Hosts") } }, ["suggested", "full_upgrade"]),
+        wait({ key: "kernel", label: "Kernel entfernen", ready: kernels.length > 0,
           note: kernels.length ? "Kernel-Pakete in " + kernels.map((h) => h.name + " (CT " + h.vmid + ")").join(", ") : "nichts zu tun",
           title: kernels.length ? this.kernelText() + " " + this.kernelExtra() : "",
-          open: { kind: "kernel_cleanup", hostIds: kernels.map((h) => h.id), title: V.plural(kernels.length, "Container", "Container") } },
-        { key: "ssh", label: "SSH-Dienst abschalten", ready: ssh.length > 0,
+          open: { kind: "kernel_cleanup", hostIds: kernels.map((h) => h.id), title: V.plural(kernels.length, "Container", "Container") } }, ["kernel_cleanup", "suggested"]),
+        wait({ key: "ssh", label: "SSH-Dienst abschalten", ready: ssh.length > 0,
           note: loading(this.restrictions) ? "prüfe …" : (ssh.length ? "unnötig in " + V.plural(ssh.length, "Container", "Containern") + ": " + list(ssh) : "nichts zu tun"),
-          open: { kind: "ssh_off", hostIds: ssh, title: V.plural(ssh.length, "Container", "Container") } },
-        { key: "ports", label: "Ports einschränken", ready: ports.length > 0, href: "/threats?restrict=all",
-          note: loading(this.restrictions) ? "prüfe …" : (ports.length ? V.plural(ports.length, "Port", "Ports") + " ohne Einschränkung; öffnet die Prüfung aller Vorschläge auf der Seite Bedrohung" : "nichts zu tun") },
+          open: { kind: "ssh_off", hostIds: ssh, title: V.plural(ssh.length, "Container", "Container") } }, ["ssh_off", "ssh_on"]),
+        wait({ key: "ports", label: "Ports einschränken", ready: ports.length > 0, href: "/threats?restrict=all",
+          note: loading(this.restrictions) ? "prüfe …" : (ports.length ? V.plural(ports.length, "Port", "Ports") + " ohne Einschränkung; öffnet die Prüfung aller Vorschläge auf der Seite Bedrohung" : "nichts zu tun") }, "firewall"),
       ];
     },
 

@@ -601,3 +601,9 @@ async def test_stopped_host_says_nothing_about_package_sources(client, any_engin
     p = next(i for i in (await client.get("/api/packages?fix=true")).json()["items"] if i["package"] == "curl")
     pa = p["remedy"]["availability"]
     assert pa["stopped_on"] == ["adguard"] and "adguard" not in pa["missing_on"]  # other hosts may still be checked
+
+
+@pytest.mark.asyncio
+async def test_overview_reports_data_since(client):
+    d = (await client.get("/api/overview")).json()
+    assert "data_since" in d  # start of the newest finished scan, or None
