@@ -5,6 +5,13 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.2 – 2026-12-03
+
+### Geändert
+- **„Ports einschränken“ auf der Übersicht handelt gleich:** Der Knopf führt nicht mehr nur zur Seite
+  Bedrohung, sondern wählt dort alle Vorschläge aus und öffnet sofort die Prüfung („Einschränken auf N
+  Hosts“). Dort lässt sich wie bisher abbrechen; einzelne Ports abwählen geht in der Tabelle.
+
 ## 0.34.1 – 2026-12-03
 
 ### Behoben

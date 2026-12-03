@@ -72,8 +72,8 @@ document.addEventListener("alpine:init", () => {
         { key: "ssh", label: "SSH-Dienst abschalten", ready: ssh.length > 0,
           note: loading(this.restrictions) ? "prüfe …" : (ssh.length ? "unnötig in " + V.plural(ssh.length, "Container", "Containern") + ": " + list(ssh) : "nichts zu tun"),
           open: { kind: "ssh_off", hostIds: ssh, title: V.plural(ssh.length, "Container", "Container") } },
-        { key: "ports", label: "Ports einschränken", ready: ports.length > 0, href: "/threats",
-          note: loading(this.restrictions) ? "prüfe …" : (ports.length ? V.plural(ports.length, "Port", "Ports") + " ohne Einschränkung, Auswahl auf der Seite Bedrohung" : "nichts zu tun") },
+        { key: "ports", label: "Ports einschränken", ready: ports.length > 0, href: "/threats?restrict=all",
+          note: loading(this.restrictions) ? "prüfe …" : (ports.length ? V.plural(ports.length, "Port", "Ports") + " ohne Einschränkung; öffnet die Prüfung aller Vorschläge auf der Seite Bedrohung" : "nichts zu tun") },
       ];
     },
 
