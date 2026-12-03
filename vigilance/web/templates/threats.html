@@ -64,13 +64,14 @@
       <tbody>
         <template x-for="r in rs.rows" :key="r.host.id + r.proto + r.port">
           <tr :class="{ faint: r.keep_open || r.pending }">
-            <td><input type="checkbox" x-model="r.checked" :disabled="r.keep_open || r.pending" :aria-label="'Auswählen: ' + r.host.name + ' ' + r.proto + '/' + r.port"></td>
+            <td><input type="checkbox" x-model="r.checked" :disabled="r.keep_open || r.ssh_off || r.pending" :aria-label="'Auswählen: ' + r.host.name + ' ' + r.proto + '/' + r.port"></td>
             <td data-label="Host"><a :href="'/hosts/' + r.host.id" x-text="r.host.name"></a></td>
             <td data-label="Port"><span class="pkg" x-text="r.proto + '/' + r.port"></span> <span class="faint" x-text="r.process"></span>
               <span class="tag tag-crit" x-show="r.internet">Internet</span> <span class="tag" x-show="r.docker">Docker</span></td>
             <td data-label="Lauscht auf" x-text="r.scope.text + (r.state === 'none' ? ', keine Firewall' : ', Firewall offen')"></td>
             <td data-label="Erlauben von">
-              <template x-if="!r.keep_open"><input class="input input-sm" x-model="r.src" :disabled="r.pending" aria-label="Quellen"></template>
+              <template x-if="!r.keep_open && !r.ssh_off"><input class="input input-sm" x-model="r.src" :disabled="r.pending" aria-label="Quellen"></template>
+              <a x-show="r.ssh_off" class="btn btn-sm" :href="'/hosts/' + r.host.id + '#ssh'">SSH-Dienst abschalten</a>
               <span x-show="r.keep_open" class="faint">bleibt offen</span>
               <span x-show="r.pending" class="faint">Änderung wartet auf Bestätigung</span>
             </td>

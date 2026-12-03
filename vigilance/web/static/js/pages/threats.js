@@ -26,9 +26,9 @@ document.addEventListener("alpine:init", () => {
       const open = this.rs.rows.filter((r) => !r.keep_open);
       return V.plural(open.length, "Port", "Ports") + " ohne Einschränkung, davon " + open.filter((r) => r.internet).length + " aus dem Internet erreichbar";
     },
-    rsChosen() { return this.rs.rows.filter((r) => r.checked && !r.keep_open && !r.pending); },
-    rsAllChecked() { const c = this.rs.rows.filter((r) => !r.keep_open && !r.pending); return c.length && c.every((r) => r.checked); },
-    rsCheckAll(on) { for (const r of this.rs.rows) if (!r.keep_open && !r.pending) r.checked = on; },
+    rsChosen() { return this.rs.rows.filter((r) => r.checked && !r.keep_open && !r.ssh_off && !r.pending); },
+    rsAllChecked() { const c = this.rs.rows.filter((r) => !r.keep_open && !r.ssh_off && !r.pending); return c.length && c.every((r) => r.checked); },
+    rsCheckAll(on) { for (const r of this.rs.rows) if (!r.keep_open && !r.ssh_off && !r.pending) r.checked = on; },
     rsBodies() {
       const by = {};
       for (const r of this.rsChosen()) {

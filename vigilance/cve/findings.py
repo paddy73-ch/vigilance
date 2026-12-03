@@ -130,6 +130,11 @@ def _suppressed(suppressions: Sequence[Suppression], cve: CVEEntry, tool: Discov
     return False
 
 
+# sources that only know upstream versions, and package managers whose packages get distro backports
+UPSTREAM_ONLY_SOURCES = ("nvd",)
+DISTRO_MANAGERS = ("dpkg", "apk")
+DISTRO_ECOSYSTEMS = ("Debian", "Ubuntu", "Alpine")
+
 HIDEABLE = ("open", "suppressed", "unknown_version", "not_affected")
 
 # Packages built from Debian's kernel source "linux" that contain no kernel: header files for compiling
@@ -223,6 +228,12 @@ async def match_findings(
         elif kernel_headers_only(tool, details):
             status = "not_affected"  # kernel CVE on linux-libc-dev: no kernel in the package
             details = {**details, "headers_only": True}
+        elif cve.source in UPSTREAM_ONLY_SOURCES and distro_covered(tool):
+            # NVD compares upstream versions; Debian/Alpine backport fixes without changing them
+            # (curl 8.14.1-2+deb13u7 carries fixes NVD lists as "fixed in 8.19.0"). For such packages
+            # OSV already answers with the distribution's own data, so NVD only adds noise.
+            status = "not_affected"
+            details = {**details, "distro_data": True}
         finding = existing.get(key)
         if finding is None:
             finding = VulnerabilityFinding(
@@ -258,6 +269,18 @@ async def match_findings(
         finding.last_seen_at = now
         if scan_run_id:
             finding.scan_run_id = scan_run_id
+
+    from vigilance.cve.osv import tool_query_key
+    from vigilance.cve.sync import _source_enabled
+    osv_on = _source_enabled("osv")
+
+    def distro_covered(tool: DiscoveredTool) -> bool:
+        """The distribution's own data answers for this package: OSV is on and queries it in a
+        Debian/Ubuntu/Alpine ecosystem (not for vendor packages, which OSV checks as Go modules)."""
+        if not osv_on or (tool.package_manager or "").lower() not in DISTRO_MANAGERS:
+            return False
+        key = tool_query_key(tool)
+        return bool(key) and key[0].split(":")[0] in DISTRO_ECOSYSTEMS
 
     for tool, binaries in group_by_source_package(tools):
         extra = {"binaries": binaries} if len(binaries) > 1 else {}

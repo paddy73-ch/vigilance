@@ -74,6 +74,9 @@ def _iso(d) -> Optional[str]:
 STATE_RANK = {"blocked": 0, "restricted": 1, "open": 2, "none": 3, "unknown": 4}
 
 
+SSH_PROCESSES = ("sshd", "sshd-session", "systemd")  # systemd: ssh.socket activation
+
+
 def combine(pve_fw: dict, guest_fw: dict) -> dict:
     """Effective result of the Proxmox firewall (in front of the host) and the one inside it: a connection
     must pass both, so the stricter one counts. 'unknown' only if neither restricts the port."""
@@ -318,10 +321,15 @@ async def restriction_suggestions(db: AsyncSession = Depends(get_db),
     pending = {c.inventory_id for c in (await db.execute(
         select(FirewallChange).where(FirewallChange.status == "pending"))).scalars()}
 
+    from vigilance.database.models import ProxmoxNode
+    from vigilance.discovery import access
+    node_names = {n.id: n.name for n in (await db.execute(select(ProxmoxNode))).scalars()}
     rows = []
     for h in every:
         if h.type not in ("lxc", "qemu"):
             continue
+        # containers Vigilance reaches through `pct exec` do not need sshd for Vigilance
+        pct = h.type == "lxc" and access.mode_for(node_names.get(h.proxmox_node_id)) == "pct"
         ex = checks[h.id].get("exposure") or {}
         seen = set()
         socks = []
@@ -345,6 +353,7 @@ async def restriction_suggestions(db: AsyncSession = Depends(get_db),
             direct = [e for e in entries if e["via"] == "Weiterleitung"]
             zoraxy = [e for e in entries if e["via"] == "Zoraxy"]
             lan = _lan_of(h.ip_address)
+            ssh_off = False
             if direct:
                 sources, why, keep = [], "Der Router leitet diesen Port direkt weiter (" + direct[0]["label"] + "); er soll offen bleiben.", True
             elif zoraxy and zhost and zhost["id"] == h.id:
@@ -356,6 +365,12 @@ async def restriction_suggestions(db: AsyncSession = Depends(get_db),
             elif zoraxy and zhost and zhost.get("ip"):
                 sources = [zhost["ip"]]
                 why, keep = "Wird über Zoraxy genutzt (" + ", ".join(sorted({e["label"] for e in zoraxy})) + ").", False
+            elif pct and proto == "tcp" and port == "22" and (s.get("process") or "") in SSH_PROCESSES:
+                # no firewall proposal: switching sshd off closes the port. Who uses SSH himself can still
+                # restrict it to LAN and VPN with "Einschränken…".
+                sources, keep, ssh_off = [], False, True
+                why = ("Vigilance braucht SSH hier nicht (Zugang über pct). Am besten den SSH-Dienst abschalten; "
+                       "wenn du selbst per SSH hineingehst, mit „Einschränken…“ auf LAN und VPN begrenzen.")
             else:
                 sources = [x for x in [lan] if x] + sorted(n for n in networks if n != lan)
                 why, keep = ("SSH: nur aus LAN und VPN." if port == "22" else "Keine Route bekannt: nur aus dem LAN und den Netzen aus anderen Regeln."), False
@@ -364,6 +379,7 @@ async def restriction_suggestions(db: AsyncSession = Depends(get_db),
                 "proto": proto, "port": port, "process": s.get("process") or "", "scope": scope, "docker": docker_port,
                 "state": state["state"], "internet": any(e["internet"] for e in entries),
                 "sources": sources, "why": why, "keep_open": keep, "pending": h.id in pending,
+                "ssh_off": ssh_off,
             })
     rows.sort(key=lambda r: (r["keep_open"], not r["internet"], r["host"]["name"], r["proto"], int(r["port"]) if r["port"].isdigit() else 0))
     return {"rows": rows, "zoraxy_ip": zhost["ip"] if zhost else None}

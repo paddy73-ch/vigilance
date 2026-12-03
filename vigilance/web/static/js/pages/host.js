@@ -11,7 +11,11 @@ document.addEventListener("alpine:init", () => {
     error: null,
     open: {},
     suggested: null, // true/false once checked
-    async init() { await this.load(); },
+    async init() {
+      await this.load();
+      // content renders after the fetch, so the browser cannot jump to a #anchor by itself
+      if (location.hash) this.$nextTick(() => { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); });
+    },
     async load() {
       try { this.h = await V.api("/api/hosts/" + id); document.title = this.h.name + " – Vigilance"; }
       catch (e) { this.error = e.message; }
