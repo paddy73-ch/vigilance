@@ -5,6 +5,7 @@ older snapshots that Vigilance made of the same guest (named vigilance-…), so 
 user's own snapshots are never touched, and Vigilance never rolls back; that is done in Proxmox.
 """
 import asyncio
+import json
 import logging
 import re
 from datetime import datetime
@@ -44,8 +45,17 @@ def _reason(exc: Exception) -> str:
     text = str(getattr(exc, "message", "") or exc)
     if getattr(exc, "status", None) == 403:
         return "dem Proxmox-Token fehlt das Recht VM.Snapshot"
+    try:  # Proxmox: {"message": "Parameter verification failed.", "errors": {"param": "why"}}
+        body = json.loads(text)
+        errors = body.get("errors") or {}
+        if errors:
+            return "; ".join(f"{k}: {str(v).strip()}" for k, v in errors.items())[:300]
+        if body.get("message"):
+            return str(body["message"]).strip()[:300]
+    except (ValueError, AttributeError):
+        pass
     m = re.search(r'"(?:errors|message)"\s*:\s*\{?"?([^"}]+)', text)
-    return (m.group(1) if m else text)[:300]
+    return (m.group(1) if m else text).replace("\\n", " ").strip()[:300]
 
 
 async def can_snapshot(node: ProxmoxNode, inv: Inventory) -> Tuple[Optional[bool], Optional[str]]:
@@ -99,9 +109,12 @@ async def backup(node: ProxmoxNode, inv: Inventory, storage: Optional[str]) -> T
     /etc/vzdump.conf; mode, compression etc. always come from there. ``remove=0``: the storage's prune
     settings are not applied, so no existing backup (also none of yours) is deleted.
     Needs VM.Backup and Datastore.AllocateSpace. (True, None) or (False, reason)."""
-    data = {"vmid": str(inv.vmid), "remove": "0", "notes-template": "Vigilance vor einer Änderung: {{guestname}}"}
+    data = {"vmid": str(inv.vmid), "remove": "0"}
     if storage:
+        # Proxmox accepts notes-template only together with storage ("requires => storage"); without a
+        # storage the notes come from /etc/vzdump.conf as well
         data["storage"] = storage
+        data["notes-template"] = "Vigilance vor einer Änderung: {{guestname}}"
     try:
         async with ProxmoxClient(node) as client:
             res = await client._request("POST", f"/api2/json/nodes/{node.name}/vzdump", data=data)

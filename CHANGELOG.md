@@ -12,6 +12,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   Bedrohung, sondern wählt dort alle Vorschläge aus und öffnet sofort die Prüfung („Einschränken auf N
   Hosts“). Dort lässt sich wie bisher abbrechen; einzelne Ports abwählen geht in der Tabelle.
 
+### Behoben
+- **vzdump-Sicherung: „Parameter verification failed“:** Proxmox nimmt eine Notiz zur Sicherung nur zusammen
+  mit einem Speicher an. Ist in Vigilance kein Speicher eingetragen (Standard aus `/etc/vzdump.conf`), schickt
+  Vigilance keine Notiz mehr; dann gilt auch die Notiz aus `vzdump.conf`. Fehlermeldungen von Proxmox nennen
+  jetzt den beanstandeten Parameter.
+
 ## 0.34.1 – 2026-12-03
 
 ### Behoben
