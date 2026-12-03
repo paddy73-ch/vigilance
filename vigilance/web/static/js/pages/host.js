@@ -52,6 +52,7 @@ document.addEventListener("alpine:init", () => {
       await this.loadFw();
     },
     async fwConfirm() {
+      if (!this.fw) return;
       try { await V.api("/api/firewall/changes/" + this.fw.id + "/confirm", { method: "POST" }); V.toast("Behalten."); }
       catch (e) { if (!e.cancelled) V.toast(e.message, true); }
       await this.loadFw();
