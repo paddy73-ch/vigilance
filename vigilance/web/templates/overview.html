@@ -21,26 +21,32 @@
   <template x-if="data">
     <div class="stack">
       <section class="panel verdict">
-        <h1 x-text="headline()"></h1>
-        <p class="sub" x-text="subline()"></p>
-        <div class="facts">
-          <div class="fact"><a href="/vulnerabilities?fix=true&severity=CRITICAL,HIGH"><b x-text="V.n(k.patchable_crit_high)"></b></a><span>davon kritisch oder hoch</span></div>
-          <div class="fact"><a href="/vulnerabilities?fix=false"><b x-text="V.n(k.without_fix)"></b></a><span x-text="'ohne Fix, ' + V.n(k.without_fix_unimportant) + ' laut Debian unwichtig'"></span></div>
-          <div class="fact"><a href="/vulnerabilities/fixed?days=7" title="Protokoll der Behebungen"><b x-text="V.n(k.fixed_7d)"></b></a><span>behoben in 7 Tagen</span></div>
-          <div class="fact"><a href="/admin/exceptions"><b x-text="V.n(k.suppressed)"></b></a><span>als Ausnahme markiert</span></div>
+        <div class="verdict-main">
+          <h1 x-text="headline()"></h1>
+          <p class="sub" x-text="subline()"></p>
+          <div class="facts">
+            <div class="fact"><a href="/vulnerabilities?fix=true&severity=CRITICAL,HIGH"><b x-text="V.n(k.patchable_crit_high)"></b></a><span>davon kritisch oder hoch</span></div>
+            <div class="fact"><a href="/vulnerabilities?fix=false"><b x-text="V.n(k.without_fix)"></b></a><span x-text="'ohne Fix, ' + V.n(k.without_fix_unimportant) + ' laut Debian unwichtig'"></span></div>
+            <div class="fact"><a href="/vulnerabilities/fixed?days=7" title="Protokoll der Behebungen"><b x-text="V.n(k.fixed_7d)"></b></a><span>behoben in 7 Tagen</span></div>
+            <div class="fact"><a href="/admin/exceptions"><b x-text="V.n(k.suppressed)"></b></a><span>als Ausnahme markiert</span></div>
+          </div>
+        </div>
+        <div class="verdict-actions" aria-label="Vorschläge umsetzen">
+          <template x-for="a in fixActions()" :key="a.key">
+            <div class="fix-action" :class="{ idle: !a.ready }">
+              <template x-if="a.href">
+                <a class="btn" :class="{ 'btn-primary': a.ready, 'is-disabled': !a.ready }" :href="a.ready ? a.href : null"
+                   :aria-disabled="!a.ready" x-text="a.label"></a>
+              </template>
+              <template x-if="!a.href">
+                <button class="btn" :class="{ 'btn-primary': a.ready }" :disabled="!a.ready" :title="a.title || ''"
+                        @click="$dispatch('open-actions', a.open)" x-text="a.label"></button>
+              </template>
+              <span class="fix-note" x-text="a.note"></span>
+            </div>
+          </template>
         </div>
       </section>
-
-      <template x-if="data.kernels.length">
-        <section class="panel notice-row">
-          <div class="grow">
-            <h2>Überflüssige Kernel-Pakete</h2>
-            <p class="muted" x-text="kernelText()"></p>
-            <p class="faint" x-show="kernelExtra()" x-text="kernelExtra()"></p>
-          </div>
-          <button class="btn btn-primary" @click="$dispatch('open-actions', { kind: 'kernel_cleanup', hostIds: data.kernels.map((h) => h.id), title: V.plural(data.kernels.length, 'Container', 'Container') })">Kernel entfernen</button>
-        </section>
-      </template>
 
       <section class="panel">
         <div class="panel-head">

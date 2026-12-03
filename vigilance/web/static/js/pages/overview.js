@@ -1,11 +1,10 @@
 document.addEventListener("alpine:init", () => {
-  // Order and meaning of the host bar (left to right). "fix": an update or removal fixes the worst
+  // Order and meaning of the host bar (left to right); the bar and the legend both follow it. "fix": an update or removal fixes the worst
   // finding of the package; "nofix": none yet (striped).
   const BAR_KINDS = [
     { key: "clean", cls: "m-OK", label: "keine bekannte Lücke" },
     { key: "maybe", cls: "m-MAYBE", label: "vielleicht entfernbar (Compiler, Frage offen)" },
     { key: "removable", cls: "m-TIDY", label: "entfernbar (alte Kernel-Header, Kernel im Container, Compiler)" },
-    { key: "unimportant", cls: "m-UNIMPORTANT", label: "nur laut Debian unwichtige Lücken" },
     { key: "NONE_nofix", cls: "m-NONE nofix", label: "Lücke ohne Bewertung, noch ohne Fix" },
     { key: "NONE_fix", cls: "m-NONE", label: "Lücke ohne Bewertung, behebbar" },
     { key: "LOW_nofix", cls: "m-LOW nofix", label: "niedrige Lücke, noch ohne Fix" },
@@ -16,10 +15,14 @@ document.addEventListener("alpine:init", () => {
     { key: "HIGH_fix", cls: "m-HIGH", label: "hohe Lücke, behebbar" },
     { key: "CRITICAL_nofix", cls: "m-CRITICAL nofix", label: "kritische Lücke, noch ohne Fix" },
     { key: "CRITICAL_fix", cls: "m-CRITICAL", label: "kritische Lücke, behebbar" },
+    // at the end, after the severities: Debian rates these unimportant, so they are set apart
+    { key: "unimportant", cls: "m-UNIMPORTANT", label: "nur laut Debian unwichtige Lücken" },
   ];
 
   Alpine.data("overview", () => ({
     data: null,
+    suggested: null,     // host ids where "Vorschläge umsetzen" would run something
+    restrictions: null,  // rows of "Ports ohne Einschränkung" (threat page)
     error: null,
     busy: false,
     timer: null,
@@ -42,6 +45,36 @@ document.addEventListener("alpine:init", () => {
       } catch (e) {
         this.error = e.message;
       }
+      try { this.suggested = (await V.api("/api/actions/available")).suggested; } catch (e) { this.suggested = []; }
+      try { this.restrictions = (await V.api("/api/threats/restrictions")).rows; } catch (e) { this.restrictions = []; }
+    },
+
+    // The buttons beside the summary: everything Vigilance can do about what it found. Greyed out when
+    // there is nothing to do right now.
+    fixActions() {
+      if (!this.data) return [];
+      const name = (id) => (this.data.hosts.find((h) => h.id === id) || {}).name || "#" + id;
+      const list = (ids) => ids.map(name).sort().join(", ");
+      const sug = this.suggested || [];
+      const kernels = this.data.kernels || [];
+      const rows = this.restrictions || [];
+      const ssh = [...new Set(rows.filter((r) => r.ssh_off && !r.pending).map((r) => r.host.id))];
+      const ports = rows.filter((r) => !r.keep_open && !r.ssh_off && !r.pending);
+      const loading = (x) => x === null;
+      return [
+        { key: "suggested", label: "Vorschläge umsetzen", ready: sug.length > 0,
+          note: loading(this.suggested) ? "prüfe …" : (sug.length ? "Updates und Altpakete auf " + V.plural(sug.length, "Host", "Hosts") + ": " + list(sug) : "nichts zu tun"),
+          open: { kind: "suggested", hostIds: sug, title: V.plural(sug.length, "Host", "Hosts") } },
+        { key: "kernel", label: "Kernel entfernen", ready: kernels.length > 0,
+          note: kernels.length ? "Kernel-Pakete in " + kernels.map((h) => h.name + " (CT " + h.vmid + ")").join(", ") : "nichts zu tun",
+          title: kernels.length ? this.kernelText() + " " + this.kernelExtra() : "",
+          open: { kind: "kernel_cleanup", hostIds: kernels.map((h) => h.id), title: V.plural(kernels.length, "Container", "Container") } },
+        { key: "ssh", label: "SSH-Dienst abschalten", ready: ssh.length > 0,
+          note: loading(this.restrictions) ? "prüfe …" : (ssh.length ? "unnötig in " + V.plural(ssh.length, "Container", "Containern") + ": " + list(ssh) : "nichts zu tun"),
+          open: { kind: "ssh_off", hostIds: ssh, title: V.plural(ssh.length, "Container", "Container") } },
+        { key: "ports", label: "Ports einschränken", ready: ports.length > 0, href: "/threats",
+          note: loading(this.restrictions) ? "prüfe …" : (ports.length ? V.plural(ports.length, "Port", "Ports") + " ohne Einschränkung, Auswahl auf der Seite Bedrohung" : "nichts zu tun") },
+      ];
     },
 
     // "Altpaket entfernen" / "Update": to the host (one) or the Hosts page filtered to the affected hosts
@@ -77,10 +110,14 @@ document.addEventListener("alpine:init", () => {
     subline() {
       const k = this.k;
       const parts = [];
-      const hostsUp = this.active().filter((h) => h.upgrade_packages).length;
-      const hostsRm = this.active().filter((h) => h.remove_packages).length;
-      if (k.patchable_upgrade) parts.push(V.n(k.patchable_upgrade) + " per Update auf " + V.plural(hostsUp, "Host", "Hosts"));
-      if (k.patchable_remove) parts.push(V.n(k.patchable_remove) + " durch Entfernen alter Paketversionen auf " + V.plural(hostsRm, "Host", "Hosts"));
+      // all hosts, stopped ones included (the counts above include them too), named when stopped
+      const all = this.data ? this.data.hosts : [];
+      const where = (hs) => {
+        const off = hs.filter((h) => h.level === "stopped").map((h) => h.name);
+        return V.plural(hs.length, "Host", "Hosts") + (off.length ? " (gestoppt: " + off.join(", ") + ")" : "");
+      };
+      if (k.patchable_upgrade) parts.push(V.n(k.patchable_upgrade) + " per Update auf " + where(all.filter((h) => h.upgrade_packages)));
+      if (k.patchable_remove) parts.push(V.n(k.patchable_remove) + " durch Entfernen alter Paketversionen auf " + where(all.filter((h) => h.remove_packages)));
       let s = parts.length ? parts.join(", ") + "." : "";
       if (k.without_fix) s += (s ? " " : "") + V.n(k.without_fix) + " weitere sind bekannt, für das installierte Release aber noch ohne Fix.";
       return s;
@@ -108,7 +145,7 @@ document.addEventListener("alpine:init", () => {
     },
     // Fixable findings by severity (or green: nothing to fix); something to tidy up adds a violet
     // fifth at the end, so a host that is fine stays mostly green.
-    // The host bar: every installed package once, from harmless (green, left) to critical (right); see BAR_KINDS / legend.
+    // The host bar: every installed package once, from harmless (green, left) to critical, then the Debian-unimportant ones (grey, right); see BAR_KINDS / legend.
     barSegments(h) {
       const counts = (h.bar && h.bar.counts) || {};
       return BAR_KINDS.filter((k) => counts[k.key]).map((k) => ({

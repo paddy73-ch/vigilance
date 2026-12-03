@@ -271,13 +271,20 @@
     // Is the fix offered by the host's package sources? (remedy.availability)
     availabilityText(rem) {
       const a = rem.availability;
-      if (!a || a.status === "unknown" || a.status === "available") return "";
+      if (!a) return "";
+      const off = a.stopped_on && a.stopped_on.length
+        ? "Gestoppt: " + a.stopped_on.join(", ") +
+          ". Ob der Fix dort in den Paketquellen ist, prüft der nächste Scan, sobald " + (a.stopped_on.length > 1 ? "sie laufen" : "der Host läuft") + "."
+        : "";
+      if (a.status === "stopped") return off;
+      if (a.status === "unknown" || a.status === "available") return off;
       const lists = a.lists_at ? " Stand der Paketlisten: " + V.date(a.lists_at) + "." : "";
       const where = a.missing_on && a.missing_on.length ? " Betrifft: " + a.missing_on.join(", ") + "." : "";
+      const tail = off ? " " + off : "";
       if (a.status === "missing") return "Der Fix ist nicht in den Paketquellen" + (a.missing_on ? "" : " dieses Hosts")
-        + ". apt kann ihn so nicht installieren; apt-cache policy zeigt, aus welcher Quelle das Paket stammt." + where + lists;
-      if (a.status === "older") return "Die Paketquellen bieten nur eine ältere Version als den Fix." + where + lists;
-      return "Nicht für alle betroffenen Pakete oder Hosts ist der Fix in den Paketquellen; der Befehl enthält nur die installierbaren." + where + lists;
+        + ". apt kann ihn so nicht installieren; apt-cache policy zeigt, aus welcher Quelle das Paket stammt." + where + lists + tail;
+      if (a.status === "older") return "Die Paketquellen bieten nur eine ältere Version als den Fix." + where + lists + tail;
+      return "Nicht für alle betroffenen Pakete oder Hosts ist der Fix in den Paketquellen; der Befehl enthält nur die installierbaren." + where + lists + tail;
     },
     reinstallText(risk, binaries) {
       if (!risk || risk.status === "unknown" || !risk.not_reinstallable) return "";

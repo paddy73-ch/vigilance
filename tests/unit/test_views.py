@@ -582,3 +582,22 @@ async def test_action_preview_reports_backup_storage(client, monkeypatch):
                           headers=AUTH)
     assert r.json()["backup_storage"] == "nfsDS716"
     assert (await client.put("/api/settings/backup-storage", json={"storage": "a b;c"}, headers=AUTH)).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_stopped_host_says_nothing_about_package_sources(client, any_engine):
+    """A stopped host's package lists are stale: no "Der Fix ist nicht in den Paketquellen"."""
+    from vigilance.database.models import Inventory
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as db:
+        inv = await db.get(Inventory, client.hosts["adguard"].id)
+        inv.upgrade_check = json.dumps({"lists_at": "2026-11-26T10:31:00Z", "candidates": {}})
+        inv.status = "stopped"
+        await db.commit()
+    h = (await client.get(f"/api/hosts/{client.hosts['adguard'].id}")).json()
+    curl = next(g for g in h["patchable_list"] if g["package"] == "curl")
+    a = curl["remedy"]["availability"]
+    assert a["status"] == "stopped" and a["stopped_on"] == ["adguard"] and curl["remedy"]["command"]
+    p = next(i for i in (await client.get("/api/packages?fix=true")).json()["items"] if i["package"] == "curl")
+    pa = p["remedy"]["availability"]
+    assert pa["stopped_on"] == ["adguard"] and "adguard" not in pa["missing_on"]  # other hosts may still be checked

@@ -52,7 +52,8 @@ def test_blocked_reason(monkeypatch):
     assert runner.blocked_reason(inv) is None  # listed VM: like a container
     assert runner.blocked_reason(inv, "kernel_cleanup") == "Eine VM nutzt ihren eigenen Kernel."
     inv.type, inv.status = "lxc", "stopped"
-    assert runner.blocked_reason(inv) == "Host läuft nicht."
+    assert runner.blocked_reason(inv, "ssh_off") == "Host läuft nicht."
+    assert runner.blocked_reason(inv) is None  # stopped containers are started for updates
     inv.status = "running"
     assert runner.blocked_reason(inv) is None
 
@@ -91,6 +92,8 @@ async def test_plan_full_upgrade_and_blocked(client, any_engine):
         p = await runner.plan(db, await db.get(Inventory, client.hosts["dev"].id), "full_upgrade")
         assert p["commands"][0] == "apt-get update" and p["commands"][1].endswith("full-upgrade")
         box = await runner.plan(db, await db.get(Inventory, client.hosts["box"].id), "full_upgrade")
+        assert box["blocked"] is None and box["stopped"]  # stopped: started for the update
+        box = await runner.plan(db, await db.get(Inventory, client.hosts["box"].id), "ssh_off")
         assert box["blocked"] and box["commands"] == []
 
 
@@ -154,6 +157,8 @@ async def _node(client, any_engine):
 
 @pytest.mark.asyncio
 async def test_execute_batch_containers(client, any_engine, monkeypatch):
+    from vigilance.discovery import access
+    monkeypatch.setattr(access, "mode_for", lambda name: "ssh")  # SSH mode: stopped "box" is not started
     maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
     calls, scans = [], []
     _patch_exec(monkeypatch, maker, calls, scans)
@@ -467,3 +472,85 @@ async def test_refresh_exposure_after_ssh_action(db_session, monkeypatch):
     assert await runner.refresh_exposure(db_session, ct)
     data = _json.loads(ct.removal_check)
     assert data["exposure"]["listening"] == {} and data["build"] == {"x": 1}  # other checks kept
+
+
+@pytest.mark.asyncio
+async def test_stopped_container_plan(db_session, monkeypatch):
+    from vigilance.actions import runner
+    from vigilance.discovery import access
+    node = await crud.create_proxmox_node(db_session, name="pve-st", url="x", token_id="t", token_secret="s")
+    ct = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=125, name="netalertx", type="lxc", status="stopped")
+    ct.os_id, ct.last_scan_status = "debian", "stopped"
+    vm = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=126, name="vm", type="qemu", status="stopped")
+    vm.os_id = "debian"
+    await db_session.commit()
+    monkeypatch.setattr(access, "mode_for", lambda name: "pct")
+    p = await runner.plan(db_session, ct, "full_upgrade")
+    assert p["blocked"] is None and p["stopped"] and "apt-get update" in p["commands"]
+    assert (await runner.plan(db_session, ct, "ssh_off"))["blocked"] == "Host läuft nicht."
+    assert runner.blocked_reason(vm, "full_upgrade")  # VMs are not started
+    monkeypatch.setattr(access, "mode_for", lambda name: "ssh")
+    assert "pct" in (await runner.plan(db_session, ct, "full_upgrade"))["blocked"]
+
+
+@pytest.mark.asyncio
+async def test_stopped_container_started_scanned_and_shut_down(db_session, monkeypatch):
+    import json as _json
+    from contextlib import asynccontextmanager
+    from vigilance.actions import power, runner
+    from vigilance.core import scheduler
+    from vigilance.database import base
+    from vigilance.database.models import ActionRun
+    node = await crud.create_proxmox_node(db_session, name="pve-st2", url="x", token_id="t", token_secret="s")
+    ct = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=125, name="netalertx", type="lxc", status="stopped")
+    ct.os_id = "debian"
+    run = ActionRun(batch_id="bs", inventory_id=ct.id, host_name=ct.name, kind="full_upgrade", status="queued",
+                    commands=_json.dumps(["apt-get update"]), skipped="[]", snapshot_requested=False)
+    db_session.add(run)
+    await db_session.commit()
+    events = []
+
+    async def start(n, i):
+        events.append("start")
+        return True, None
+
+    async def shutdown(n, i):
+        events.append("shutdown")
+        return True, None
+
+    class Res:
+        stdout, stderr, exit_code = "done", "", 0
+
+    async def fake_run(target, body, timeout):
+        if "route" in body:
+            events.append("ready")
+        else:
+            events.append("apt")
+        return Res()
+
+    async def target(db, i):
+        return {}
+
+    async def scan(full=False, wait=False):
+        events.append(f"scan wait={wait}")
+        return 1
+
+    async def no_sleep(s):
+        return None
+
+    @asynccontextmanager
+    async def same_session():
+        yield db_session
+    monkeypatch.setattr(power, "start", start)
+    monkeypatch.setattr(power, "shutdown", shutdown)
+    monkeypatch.setattr(runner, "_run", fake_run)
+    monkeypatch.setattr(runner, "_ssh_target", target)
+    monkeypatch.setattr(runner.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(scheduler, "trigger_scan_now", scan)
+    monkeypatch.setattr(base, "async_session_maker", same_session)
+    await runner._execute("bs")
+    await db_session.refresh(run)
+    await db_session.refresh(ct)
+    assert events == ["start", "ready", "apt", "scan wait=True", "shutdown"]
+    assert run.status == "ok" and "gestartet" in run.output and "heruntergefahren" in run.output
+    assert ct.status == "stopped"

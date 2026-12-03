@@ -5,6 +5,34 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.0 – 2026-12-03
+
+### Neu
+- **Updates für gestoppte Container:** „Vorschläge umsetzen“ und „Vollständiges Upgrade“ gehen jetzt auch bei
+  gestoppten Containern (Zugang „Über den Proxmox-Host (pct)“). Vigilance startet den Container, spielt die
+  Updates ein, scannt ihn, solange er läuft, und fährt ihn danach wieder herunter (sauber, nach 120 s hart).
+  Ein Container, der nur ab und zu läuft, bleibt so aktuell. Eine Simulation ist im gestoppten Zustand nicht
+  möglich; die Vorschau sagt das. Der Proxmox-Token braucht dafür zusätzlich VM.PowerMgmt. VMs werden nie
+  gestartet.
+
+## 0.33.4 – 2026-12-03
+
+### Geändert
+- **Host-Balken auf der Übersicht:** Der graue Teil „nur laut Debian unwichtige Lücken“ steht jetzt ganz
+  rechts, nach den kritischen Lücken, im Balken und in der Legende.
+- **Übersicht: alle Vorschläge rechts in der Kachel:** Neben der Zusammenfassung stehen die Knöpfe
+  „Vorschläge umsetzen“, „Kernel entfernen“, „SSH-Dienst abschalten“ und „Ports einschränken“, je mit einer
+  Zeile, was sie betreffen. Was gerade nichts zu tun hat, ist ausgegraut („nichts zu tun“). Das eigene Feld
+  „Überflüssige Kernel-Pakete“ entfällt; die Vorschau des Knopfs zeigt weiterhin alles.
+
+### Behoben
+- **„2 per Update auf 0 Hosts“:** Die Zahl der Befunde zählte gestoppte Hosts mit, die Zahl der Hosts nicht.
+  Jetzt zählen beide gleich, und gestoppte Hosts werden genannt („gestoppt: netalertx“).
+- **Gestoppte Hosts: falsche Meldung „Der Fix ist nicht in den Paketquellen“:** Die Paketlisten eines
+  gestoppten Hosts stammen vom letzten Scan, als er lief. Vigilance wertet sie nicht mehr aus, sondern
+  schreibt „Gestoppt: netalertx. Ob der Fix dort in den Paketquellen ist, prüft der nächste Scan, sobald der
+  Host läuft.“
+
 ## 0.33.3 – 2026-12-03
 
 ### Behoben

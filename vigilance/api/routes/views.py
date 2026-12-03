@@ -274,6 +274,13 @@ def foreign_sources(check_json: Optional[str], tools: Dict[str, str]) -> List[di
     return sorted(groups.values(), key=lambda g: (-len(g["uncovered"]), g["source"]))
 
 
+def stopped_availability(binaries: List[str], host_name: Optional[str]) -> dict:
+    """A stopped host: its package lists are from the last scan while it ran and nothing can be installed
+    now, so Vigilance says nothing about the package sources until the next scan of the running host."""
+    return {"status": "stopped", "lists_at": None, "installable": list(binaries), "older": [], "candidates": {},
+            "stopped_on": [host_name] if host_name else []}
+
+
 def upgrade_availability(check_json: Optional[str], binaries: List[str], fixed: Optional[str]) -> dict:
     """Does the host's package source offer the fix? From the scan's `apt list --upgradable`.
 
@@ -659,7 +666,8 @@ async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
                 "risk": removal_risk(inv.removal_check if inv else None, g["binaries"]),
             }
         else:
-            avail = upgrade_availability(inv.upgrade_check if inv else None, g["binaries"], g["fixed_version"])
+            avail = (stopped_availability(g["binaries"], inv.name) if inv and inv.status not in (None, "running")
+                     else upgrade_availability(inv.upgrade_check if inv else None, g["binaries"], g["fixed_version"]))
             g["remedy"] = {"action": "upgrade", "target": g["fixed_version"], "availability": avail,
                            "command": upgrade_command(avail["installable"]) if avail["installable"] else None}
     upgrade = sorted({b for g in patchable if not g["obsolete"]
@@ -881,12 +889,14 @@ async def list_packages(
                     if (h[0], r.package, r.version) in obsolete_all}
     newer = await newer_versions(db, remove_pairs)
     host_ids = {h[0] for r in rows for h in detail[(r.package, r.version)]["hosts"]}
-    checks, upgrades = {}, {}
+    checks, upgrades, stopped = {}, {}, set()
     if host_ids:
-        for i, rc, uc in (await db.execute(
-            select(I.id, I.removal_check, I.upgrade_check).where(I.id.in_(host_ids))
+        for i, rc, uc, st in (await db.execute(
+            select(I.id, I.removal_check, I.upgrade_check, I.status).where(I.id.in_(host_ids))
         )).all():
             checks[i], upgrades[i] = rc, uc
+            if st and st != "running":
+                stopped.add(i)
     items = []
     for r in rows:
         d = detail[(r.package, r.version)]
@@ -904,14 +914,24 @@ async def list_packages(
                 "risk": removal_risk(checks.get(i), sorted(d["binaries"][i])),
             } for i, n in hosts]}
         else:
-            per_host = {n: upgrade_availability(upgrades.get(i), sorted(d["binaries"][i]), fixed) for i, n in hosts}
-            installable = sorted({b for a in per_host.values() for b in a["installable"]})
+            # stopped hosts: their package lists are from the last scan while they ran, and nothing can be
+            # installed now, so their result says nothing about the package sources
+            per_host = {n: upgrade_availability(upgrades.get(i), sorted(d["binaries"][i]), fixed)
+                        for i, n in hosts if i not in stopped}
+            stopped_on = sorted(n for i, n in hosts if i in stopped)
+            installable = sorted({b for a in per_host.values() for b in a["installable"]}
+                                 | {b for i, _n in hosts if i in stopped for b in d["binaries"][i]})
             statuses = {a["status"] for a in per_host.values()}
+            if not per_host:
+                overall = "stopped"
+            else:
+                overall = statuses.pop() if len(statuses) == 1 else "partial"
             remedy = {"action": "upgrade", "target": fixed,
                       "command": upgrade_command(installable) if installable else None,
                       "availability": {
-                          "status": statuses.pop() if len(statuses) == 1 else "partial",
+                          "status": overall,
                           "missing_on": sorted(n for n, a in per_host.items() if a["status"] in ("missing", "older")),
+                          "stopped_on": stopped_on,
                           "lists_at": min((a["lists_at"] for a in per_host.values() if a["lists_at"]), default=None),
                       }}
         items.append({
@@ -1016,7 +1036,8 @@ async def get_vulnerability(cve_entry_id: int, db: AsyncSession = Depends(get_db
                                  "replacement": successors(newer.get((i.id, pkg)), row["binaries"]),
                                  "risk": removal_risk(i.removal_check, row["binaries"])}
             else:
-                avail = upgrade_availability(i.upgrade_check, row["binaries"], f.fixed_version)
+                avail = (stopped_availability(row["binaries"], i.name) if i.status not in (None, "running")
+                         else upgrade_availability(i.upgrade_check, row["binaries"], f.fixed_version))
                 row["remedy"] = {"action": "upgrade", "target": f.fixed_version, "availability": avail,
                                  "command": upgrade_command(avail["installable"]) if avail["installable"] else None}
         affected.append(row)

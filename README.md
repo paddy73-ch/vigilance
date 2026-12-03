@@ -106,6 +106,11 @@ Put the token ID (`vigilance@pam!vigilance`) and the secret into `.env`. What th
   without them such hosts fail with "Sicherung fehlgeschlagen" and stay unchanged, unless the snapshot
   switch is off. Add them with
   `pveum role modify VigilanceRole -privs "VM.Backup,Datastore.AllocateSpace" -append 1`.
+- `VM.PowerMgmt`: "Vorschläge umsetzen" and "Vollständiges Upgrade" on a **stopped** container (only with
+  access "Über den Proxmox-Host (pct)"): Vigilance starts it, applies the updates, scans while it runs and
+  shuts it down again (clean shutdown, stopped after 120 s). A container that only runs now and then stays
+  up to date that way. Optional; without it such a run fails with "Start fehlgeschlagen" and nothing changes.
+  VMs are never started.
 - `Sys.Audit`: read the firewall of the Proxmox host and the datacenter switch for the threat page
   (guest firewalls need only `VM.Audit`). Optional; without it the node's firewall shows "nicht lesbar".
 - `VM.Config.Network`: "Einschränken…" on the threat page writes firewall rules for a guest (see Threat
