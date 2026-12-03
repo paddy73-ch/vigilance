@@ -51,6 +51,10 @@ async def available(host_id: Optional[int] = Query(None), db: AsyncSession = Dep
                     _: Optional[User] = Depends(get_current_user_optional)):
     """Which hosts have suggestions to apply, so the UI can disable the buttons. Read-only."""
     invs = await _targets(db, [host_id] if host_id else None)
+    if not host_id:  # stopped containers too: Vigilance starts them for the update (overview button)
+        stopped = (await db.execute(select(Inventory).where(
+            Inventory.type == "lxc", Inventory.status != "running").order_by(Inventory.vmid))).scalars().all()
+        invs = invs + [i for i in stopped if i not in invs]
     return {"suggested": await runner.hosts_with_suggestions(db, invs)}
 
 
