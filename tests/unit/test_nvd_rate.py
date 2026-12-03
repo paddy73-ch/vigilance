@@ -3,6 +3,7 @@ import httpx
 import pytest
 
 from vigilance.cve import nvd
+from tests.unit.test_views import client  # noqa: F401  (fixture)
 
 
 @pytest.fixture
@@ -48,3 +49,30 @@ async def test_429_retries_same_page(no_sleep, monkeypatch):
     finally:
         await c.close()
     assert calls == ["0", "0"] and 3.0 in no_sleep
+
+
+@pytest.mark.asyncio
+async def test_nvd_key_from_ui(client, monkeypatch):
+    from tests.unit.test_views import AUTH
+    from vigilance.core import runtime_settings as rs
+    monkeypatch.setattr(nvd.settings, "nvd_api_key", "env-key-0000000000000000", raising=False)
+    monkeypatch.setattr(rs, "_env_nvd_key", None)
+    monkeypatch.setattr(rs, "nvd_key_origin", "env")
+    monkeypatch.setattr(nvd, "KEY_REJECTED", True)
+    verdicts = iter(["rejected", "ok"])
+
+    async def fake_check(key):
+        return next(verdicts)
+    monkeypatch.setattr(nvd, "check_key", fake_check)
+    good = "1234abcd-1234-abcd-1234-1234abcd5678"
+    assert (await client.put("/api/cve-sources/nvd/key", json={"api_key": "x"}, headers=AUTH)).status_code == 400
+    r = await client.put("/api/cve-sources/nvd/key", json={"api_key": good}, headers=AUTH)
+    assert r.status_code == 400 and "lehnt" in r.json()["detail"] and nvd.settings.nvd_api_key != good
+    r = await client.put("/api/cve-sources/nvd/key", json={"api_key": good}, headers=AUTH)
+    assert r.status_code == 200 and r.json()["origin"] == "ui" and not r.json()["rejected"]
+    assert nvd.settings.nvd_api_key == good and good not in r.text
+    got = await client.get("/api/cve-sources/nvd/key")
+    assert got.json()["set"] and good not in got.text
+    r = await client.delete("/api/cve-sources/nvd/key", headers=AUTH)
+    assert r.json()["origin"] == "env" and nvd.settings.nvd_api_key == "env-key-0000000000000000"
+    assert (await client.put("/api/cve-sources/nvd/key", json={"api_key": good})).status_code in (401, 403)

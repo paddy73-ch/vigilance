@@ -13,8 +13,38 @@ document.addEventListener("alpine:init", () => {
                   kev: "CISA KEV (angegriffene Lücken)", epss: "EPSS (Ausnutzungs-Wahrscheinlichkeit)" };
 
   Alpine.data("sourcesPage", () => ({
-    sources: [], busy: false, switching: null,
-    async init() { await this.load(); },
+    sources: [], busy: false, switching: null, key: {}, newKey: "", savingKey: false,
+    async init() { await Promise.all([this.load(), this.loadKey()]); },
+    async loadKey() {
+      try { this.key = await V.api("/api/cve-sources/nvd/key"); } catch (e) { /* Hinweis fehlt dann */ }
+    },
+    keyText() {
+      const k = this.key;
+      if (k.set && k.rejected) return "Ein Schlüssel ist eingetragen, aber NVD lehnt ihn ab. Vigilance lädt ohne Schlüssel (langsamer).";
+      if (k.set) return k.origin === "ui" ? "Schlüssel gespeichert (über diese Seite)." : "Schlüssel aus der .env (VIGILANCE_NVD_API_KEY).";
+      return "Kein Schlüssel: Vigilance lädt mit dem öffentlichen, langsamen Kontingent.";
+    },
+    async saveKey() {
+      this.savingKey = true;
+      try {
+        const r = await V.api("/api/cve-sources/nvd/key", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ api_key: this.newKey }) });
+        this.key = r;
+        this.newKey = "";
+        V.toast(r.check === "ok" ? "NVD-Schlüssel geprüft und gespeichert." : "NVD-Schlüssel gespeichert. NVD hat nicht eindeutig geantwortet; der nächste Abgleich zeigt, ob er gilt.");
+        await this.load();
+      } catch (e) { if (!e.cancelled) V.toast("Nicht gespeichert: " + e.message, true); }
+      finally { this.savingKey = false; }
+    },
+    async removeKey() {
+      if (!confirm(this.key.env_set ? "Schlüssel entfernen? Dann gilt wieder der aus der .env." : "Schlüssel entfernen? Dann lädt Vigilance ohne Schlüssel (langsamer).")) return;
+      this.savingKey = true;
+      try {
+        this.key = await V.api("/api/cve-sources/nvd/key", { method: "DELETE" });
+        V.toast("NVD-Schlüssel entfernt.");
+        await this.load();
+      } catch (e) { if (!e.cancelled) V.toast("Nicht entfernt: " + e.message, true); }
+      finally { this.savingKey = false; }
+    },
     async load() {
       try {
         this.sources = await V.api("/api/cve-sources");

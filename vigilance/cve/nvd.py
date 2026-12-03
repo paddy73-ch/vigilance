@@ -44,6 +44,26 @@ async def throttle(keyless: bool = False) -> None:
         _last_request = time.monotonic()
 
 
+async def check_key(key: str) -> str:
+    """Ask NVD once with ``key``: "ok", "rejected" (NVD answers 404 for an invalid key while the same
+    query without key works) or "unknown" (NVD not reachable, rate limited, or 404 either way)."""
+    params = {"resultsPerPage": 1, "startIndex": 0}
+    base = {"Accept": "application/json", "User-Agent": "Vigilance/1.0"}
+    try:
+        async with httpx.AsyncClient(timeout=30.0, trust_env=False) as client:
+            await throttle()
+            r = await client.get(NVDClient.BASE_URL, params=params, headers={**base, "apiKey": key})
+            if r.status_code == 200:
+                return "ok"
+            if r.status_code != 404:
+                return "unknown"
+            await throttle(keyless=True)
+            plain = await client.get(NVDClient.BASE_URL, params=params, headers=base)
+            return "rejected" if plain.status_code == 200 else "unknown"
+    except httpx.HTTPError:
+        return "unknown"
+
+
 def backoff_seconds(response: httpx.Response, attempt: int) -> float:
     """How long to wait after a rate-limit answer: Retry-After if given, else 30 s, 60 s, … (max 120 s)."""
     try:
@@ -58,7 +78,7 @@ class NVDClient:
     def __init__(self):
         headers = {"Accept": "application/json", "User-Agent": "Vigilance/1.0"}
         api_key = settings.nvd_api_key if hasattr(settings, 'nvd_api_key') else ""
-        if api_key:
+        if api_key and not KEY_REJECTED:
             headers["apiKey"] = api_key
         # NVD/Cloudflare returns misleading 404s through the container's proxy.
         self.client = httpx.AsyncClient(timeout=60.0, headers=headers, trust_env=False)

@@ -2,7 +2,7 @@ import asyncio
 import logging
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vigilance.api.deps import get_db, get_current_user_optional, require_write_access
@@ -134,8 +134,43 @@ def _source_note(src: str):
     from vigilance.cve import nvd
     note = "Wird auch für die Lücken der Router-Firmware gebraucht; ausgeschaltet prüft Vigilance die Firmware nicht."
     if nvd.KEY_REJECTED:
-        note += " Der NVD-Schlüssel wurde abgelehnt; Vigilance lädt ohne Schlüssel (langsamer). Neuen Schlüssel in der .env eintragen."
+        note += " Der NVD-Schlüssel wurde abgelehnt; Vigilance lädt ohne Schlüssel (langsamer). Neuen Schlüssel unten eintragen."
     return note
+
+
+class NvdKey(BaseModel):
+    api_key: str = Field("", max_length=100)
+
+
+@router.get("/cve-sources/nvd/key")
+async def get_nvd_key(_: Optional[User] = Depends(get_current_user_optional)):
+    """Whether an NVD key is set and where from; never the key itself."""
+    from vigilance.core import runtime_settings as rs
+    return rs.nvd_key_info()
+
+
+@router.put("/cve-sources/nvd/key")
+async def put_nvd_key(body: NvdKey, db: AsyncSession = Depends(get_db), _: User = Depends(require_write_access)):
+    """Save an NVD key from the UI after asking NVD once. A key NVD rejects is not saved."""
+    import re
+    from vigilance.core import runtime_settings as rs
+    from vigilance.cve import nvd
+    key = body.api_key.strip()
+    if not re.fullmatch(r"[0-9A-Za-z-]{20,64}", key):
+        raise HTTPException(status_code=400, detail="Das sieht nicht nach einem NVD-Schlüssel aus (z. B. 1234abcd-…).")
+    verdict = await nvd.check_key(key)
+    if verdict == "rejected":
+        raise HTTPException(status_code=400, detail="NVD lehnt diesen Schlüssel ab. Nicht gespeichert.")
+    await rs.save_nvd_key(db, key)
+    return {**rs.nvd_key_info(), "check": verdict}
+
+
+@router.delete("/cve-sources/nvd/key")
+async def delete_nvd_key(db: AsyncSession = Depends(get_db), _: User = Depends(require_write_access)):
+    """Remove the UI key; the key from .env (if any) applies again."""
+    from vigilance.core import runtime_settings as rs
+    await rs.save_nvd_key(db, None)
+    return rs.nvd_key_info()
 
 
 @router.put("/cve-sources/{source}")

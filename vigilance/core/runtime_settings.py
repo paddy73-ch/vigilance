@@ -3,6 +3,8 @@
 - Gotify: once saved in the UI, the stored values win over VIGILANCE_GOTIFY_* and config.yaml.
   The token is stored in the database and never returned by the API.
 - CVE sources: on/off per source; the stored value wins over config.yaml.
+- NVD API key: once saved in the UI, it wins over VIGILANCE_NVD_API_KEY. Stored in the database and
+  never returned by the API; removing it in the UI falls back to the .env value.
 """
 
 import logging
@@ -26,6 +28,10 @@ VM_PREFIX = "vm_scan."
 VM_SCAN_OVERRIDES: Dict[int, dict] = {}
 # where the Gotify settings come from: "ui" once saved there, else "config"
 gotify_origin = "config"
+NVD_KEY = "nvd.api_key"
+# the key from .env, kept so that removing the UI key can fall back to it
+_env_nvd_key: Optional[str] = None
+nvd_key_origin = "env"
 
 
 def gotify_config():
@@ -39,6 +45,7 @@ async def load(db: AsyncSession) -> None:
     await load_gotify(db)
     await load_source_overrides(db)
     await load_vm_overrides(db)
+    await load_nvd_key(db)
     from vigilance.discovery import access
     await access.load(db)
 
@@ -83,6 +90,44 @@ async def save_gotify(db: AsyncSession, enabled: bool, url: str, token: Optional
     if token is not None:
         g.token = token
     gotify_origin = "ui"
+
+
+def _remember_env_key() -> None:
+    global _env_nvd_key
+    if _env_nvd_key is None:
+        _env_nvd_key = getattr(settings, "nvd_api_key", "") or ""
+
+
+async def load_nvd_key(db: AsyncSession) -> None:
+    global nvd_key_origin
+    _remember_env_key()
+    stored = await crud.get_setting(db, NVD_KEY)
+    if stored:
+        settings.nvd_api_key = stored
+        nvd_key_origin = "ui"
+
+
+async def save_nvd_key(db: AsyncSession, key: Optional[str]) -> None:
+    """key None = remove the UI key (the .env key applies again)."""
+    global nvd_key_origin
+    from vigilance.cve import nvd
+    _remember_env_key()
+    if key:
+        await crud.set_setting(db, NVD_KEY, key, "NVD API key (set in the UI)")
+        settings.nvd_api_key, nvd_key_origin = key, "ui"
+    else:
+        await crud.set_setting(db, NVD_KEY, "", "NVD API key (set in the UI)")
+        settings.nvd_api_key, nvd_key_origin = _env_nvd_key or "", "env"
+    await db.commit()
+    nvd.KEY_REJECTED = False
+
+
+def nvd_key_info() -> dict:
+    """For the UI: never the key itself."""
+    from vigilance.cve import nvd
+    key = getattr(settings, "nvd_api_key", "") or ""
+    return {"set": bool(key), "origin": nvd_key_origin if key else None, "rejected": nvd.KEY_REJECTED,
+            "env_set": bool(_env_nvd_key)}
 
 
 def gotify_ready() -> bool:
