@@ -34,7 +34,25 @@ from vigilance.database.models import ActionRun, DiscoveredTool, Inventory, Prox
 
 logger = logging.getLogger(__name__)
 
-KINDS = ("suggested", "full_upgrade", "kernel_cleanup")
+KINDS = ("suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on")
+SSH_KINDS = ("ssh_off", "ssh_on")
+SSH_STATE = "/var/lib/vigilance/ssh-units"
+# Stop and disable the SSH server; remember which units were on, so "ssh_on" restores exactly those.
+SSH_OFF = f"""st={SSH_STATE}; mkdir -p "$(dirname "$st")"; : > "$st"
+for u in ssh.socket ssh.service; do
+  systemctl cat "$u" >/dev/null 2>&1 || continue
+  if systemctl is-enabled "$u" >/dev/null 2>&1 || systemctl is-active "$u" >/dev/null 2>&1; then echo "$u" >> "$st"; fi
+  systemctl disable --now "$u" || true
+done
+sleep 1
+if ss -Hltn 2>/dev/null | awk '{{print $4}}' | grep -qE ':22$'; then echo "Port 22 lauscht noch"; exit 1; fi
+echo "SSH-Dienst aus. Gemerkt zum Wiedereinschalten: $(tr '\n' ' ' < "$st")"
+"""
+SSH_ON = f"""st={SSH_STATE}; units=$(cat "$st" 2>/dev/null); [ -n "$units" ] || units=ssh.service
+for u in $units; do systemctl enable --now "$u"; done
+sleep 1
+if ss -Hltn 2>/dev/null | awk '{{print $4}}' | grep -qE ':22$'; then echo "SSH lauscht wieder auf Port 22 ($units)"; else echo "Port 22 lauscht nicht"; exit 1; fi
+"""
 NODE_KINDS = ("suggested", "full_upgrade")
 DPKG_OPTS = "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 APT_ENV = ("export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1 "
@@ -171,6 +189,19 @@ async def plan(db: AsyncSession, inv: Inventory, kind: str) -> dict:
         # Proxmox documents dist-upgrade (same as full-upgrade) for the host
         result["commands"] = [f"{sudo}apt-get update",
                               f"{sudo}apt-get -y {DPKG_OPTS} {'dist-upgrade' if node else 'full-upgrade'}"]
+        return result
+
+    if kind in SSH_KINDS:
+        from vigilance.discovery import access
+        if inv.type != "lxc":
+            result["blocked"] = "Nur für Container; VMs brauchen SSH für den Zugang."
+            return result
+        pnode = await db.get(ProxmoxNode, inv.proxmox_node_id)
+        if access.mode_for(pnode.name if pnode else None) != "pct":
+            result["blocked"] = ("Vigilance greift per SSH auf diesen Container zu. Erst unter Einstellungen, "
+                                 "Proxmox und SSH, auf „Über den Proxmox-Host (pct)“ umstellen.")
+            return result
+        result["commands"] = [SSH_OFF if kind == "ssh_off" else SSH_ON]
         return result
 
     if kind == "kernel_cleanup":
@@ -347,6 +378,11 @@ async def preview(db: AsyncSession, inventories: List[Inventory], kind: str) -> 
 
     async def simulate(p):
         if p["host_id"] not in targets:
+            return p
+        if kind in SSH_KINDS:  # nothing to simulate: show what will happen
+            p["note"] = ("Stoppt den SSH-Server und schaltet ihn beim Start ab (ssh.socket / ssh.service); merkt sich, "
+                         "was an war. Zugang bleibt über „pct enter“ auf dem Proxmox-Host.") if kind == "ssh_off" else \
+                        "Schaltet die zuvor abgeschalteten SSH-Einheiten wieder ein."
             return p
         if p.get("type") == "node":
             check = await _run(targets[p["host_id"]], SUDO_CHECK, 30)

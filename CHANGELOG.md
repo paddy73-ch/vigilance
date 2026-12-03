@@ -5,6 +5,19 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.31.0 – 2026-12-03
+
+### Neu
+- **SSH-Dienst im Container abschalten:** Auf der Host-Seite zeigt das Feld „SSH im Container“, ob der
+  SSH-Server auf Port 22 lauscht. Greift Vigilance über den Proxmox-Host (`pct`) zu, kann man ihn mit
+  „SSH-Dienst abschalten“ stilllegen (`systemctl disable --now`, vorher Snapshot) und mit
+  „SSH-Dienst einschalten“ wieder zurückholen. Das Paket bleibt installiert. Bei VMs und im SSH-Modus ist
+  die Aktion gesperrt, weil Vigilance SSH dort selbst braucht.
+
+### Geändert
+- Veraltete Hinweise auf Ansible in den Kommentaren entfernt; Vigilance verteilt seinen Schlüssel nicht
+  und braucht im `pct`-Modus keinen.
+
 ## 0.30.1 – 2026-12-02
 
 ### Behoben

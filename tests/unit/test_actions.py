@@ -425,3 +425,23 @@ async def test_prune_keeps_own_and_newest(monkeypatch):
     inv = SimpleNamespace(type="lxc", vmid=124, name="netalertx")
     removed = await snapshots._prune(Client(), "pve", inv, keep="vigilance-20261126-205107")
     assert removed == deleted == ["vigilance-20261101-101010", "vigilance-20261120-090000"]
+
+
+@pytest.mark.asyncio
+async def test_ssh_off_plan_needs_pct(db_session, monkeypatch):
+    from vigilance.actions import runner
+    from vigilance.discovery import access
+    node = await crud.create_proxmox_node(db_session, name="pve-ssh", url="x", token_id="t", token_secret="s")
+    ct = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=150, name="ct", type="lxc", status="running")
+    ct.last_scan_status, ct.os_id = "ok", "debian"
+    await db_session.commit()
+    monkeypatch.setattr(access, "mode_for", lambda name: "ssh")
+    p = await runner.plan(db_session, ct, "ssh_off")
+    assert "pct" in p["blocked"] and not p["commands"]
+    monkeypatch.setattr(access, "mode_for", lambda name: "pct")
+    p = await runner.plan(db_session, ct, "ssh_off")
+    assert p["blocked"] is None and "disable --now" in p["commands"][0] and runner.SSH_STATE in p["commands"][0]
+    on = await runner.plan(db_session, ct, "ssh_on")
+    assert "enable --now" in on["commands"][0]
+    vm = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=151, name="vm", type="qemu", status="running")
+    assert (await runner.plan(db_session, vm, "ssh_off"))["blocked"]  # VMs: never

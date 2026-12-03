@@ -1,7 +1,8 @@
 // Remediation dialog: preview (simulation) -> execute -> follow the runs.
 // Open with: window.dispatchEvent(new CustomEvent("open-actions", { detail: { kind, hostIds, title } }))
 document.addEventListener("alpine:init", () => {
-  const KIND_LABEL = { suggested: "Vorschläge umsetzen", full_upgrade: "Vollständiges Upgrade", kernel_cleanup: "Kernel aufräumen" };
+  const KIND_LABEL = { suggested: "Vorschläge umsetzen", full_upgrade: "Vollständiges Upgrade", kernel_cleanup: "Kernel aufräumen",
+    ssh_off: "SSH-Dienst abschalten", ssh_on: "SSH-Dienst einschalten" };
   const STATUS = { queued: "Wartet", running: "Läuft", ok: "Fertig", failed: "Fehler", skipped: "Übersprungen", interrupted: "Abgebrochen" };
 
   Alpine.data("actionDialog", () => ({
@@ -46,6 +47,8 @@ document.addEventListener("alpine:init", () => {
     hasVM() { return !!(this.preview && this.runnable().some((h) => h.type === "qemu")); },
     hasNode() { return !!(this.preview && this.preview.hosts.some((h) => h.type === "node")); },
     intro() {
+      if (this.kind === "ssh_off") return "Stoppt den SSH-Server im Container und schaltet ihn beim Start ab. Vigilance braucht ihn im pct-Modus nicht; du kommst mit „pct enter <ID>“ auf dem Proxmox-Host weiter hinein. Rückgängig mit „SSH-Dienst einschalten“ auf der Seite des Hosts.";
+      if (this.kind === "ssh_on") return "Schaltet die zuvor abgeschalteten SSH-Einheiten wieder ein und prüft, dass Port 22 lauscht.";
       if (this.kind === "kernel_cleanup") return "Entfernt die Kernel-Pakete im Container und was dadurch unbenutzt wird (purge --autoremove). Der Container läuft weiter mit dem Kernel des Proxmox-Hosts.";
       if (this.kind === "full_upgrade") return "apt-get update und " + (this.hasNode() ? "apt-get dist-upgrade" : "apt-get full-upgrade") + ". Geänderte Konfigurationsdateien bleiben, wie sie sind.";
       return "Nur die Vorschläge von Vigilance: Updates mit Fix in den Paketquellen und Altpakete, deren Risikoprüfung unbedenklich ist.";
@@ -60,6 +63,7 @@ document.addEventListener("alpine:init", () => {
     idle() { return this.preview ? this.preview.hosts.filter((h) => !h.blocked && !h.commands.length) : []; },
     blocked() { return this.preview ? this.preview.hosts.filter((h) => h.blocked) : []; },
     changeText(h) {
+      if (h.note) return h.note;
       if (h.simulation_error) return "Simulation fehlgeschlagen";
       const c = h.changes;
       if (!c) return "";

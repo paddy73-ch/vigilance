@@ -1,6 +1,7 @@
 """Vigilance's own SSH key (per instance, generated on first use, never in the repository).
 
-Distributing the public key to the LXCs is done outside Vigilance (Ansible).
+Vigilance does not distribute the public key; add it to authorized_keys yourself where SSH is used
+(not needed for containers reached through `pct exec`).
 """
 
 import logging
