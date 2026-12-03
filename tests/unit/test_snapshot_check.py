@@ -89,6 +89,13 @@ async def test_backup_uses_vzdump_without_pruning(monkeypatch, storage):
     assert ok and why is None and method == "POST" and path.endswith("/nodes/pve/vzdump")
     assert kw["data"]["vmid"] == "101" and kw["data"]["remove"] == "0"
     assert kw["data"].get("storage") == storage
+    # Proxmox: notes-template "requires => storage"
+    assert ("notes-template" in kw["data"]) is bool(storage)
+
+
+def test_reason_shows_proxmox_parameter_errors():
+    exc = Exception('{"message":"Parameter verification failed.\\n","errors":{"notes-template":"missing property - \'storage\' is required"}}')
+    assert snapshots._reason(exc) == "notes-template: missing property - 'storage' is required"
 
 
 @pytest.mark.asyncio

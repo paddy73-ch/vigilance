@@ -86,7 +86,16 @@ document.addEventListener("alpine:init", () => {
     async init() {
       await this.load();
       await this.loadPending();
-      this.loadRestrictions();
+      const restrictAll = new URLSearchParams(location.search).get("restrict") === "all";
+      if (restrictAll) {
+        // from the overview button "Ports einschränken": select every proposal and open the check at once
+        history.replaceState(null, "", location.pathname + location.hash);
+        await this.loadRestrictions();
+        this.rsCheckAll(true);
+        if (this.rsChosen().length) this.rsPreview();
+      } else {
+        this.loadRestrictions();
+      }
       setInterval(() => { this.now = Date.now(); }, 1000);
       setInterval(() => { if (this.pending.length) this.loadPending(); }, 15000);
     },

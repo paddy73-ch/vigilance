@@ -199,3 +199,26 @@ def test_ssh_off_for_all_opens_the_action_dialog(server):
         page.wait_for_timeout(500)
         assert requests, "no preview request: the dialog did not open"
         browser.close()
+
+
+def test_restrict_all_from_overview_opens_check(server):
+    """/threats?restrict=all (overview button "Ports einschränken") asks for the check of all proposals."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    base, _ = server
+    with playwright.sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox"]}
+        if os.environ.get("VIGILANCE_E2E_CHROME"):
+            kwargs["executable_path"] = os.environ["VIGILANCE_E2E_CHROME"]
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1400, "height": 900})
+        previews = []
+        page.on("request", lambda r: previews.append(r.url) if "/api/firewall/preview" in r.url else None)
+        page.route("**/api/threats/restrictions", lambda route: route.fulfill(json={"zoraxy_ip": None, "rows": [
+            {"host": {"id": 1, "name": "ct-a", "ip": "192.0.2.10", "type": "lxc", "vmid": 110}, "proto": "tcp",
+             "port": "8080", "process": "node", "scope": "all", "docker": False, "state": "open", "internet": False,
+             "sources": ["192.0.2.0/24"], "why": "x", "keep_open": False, "pending": False, "ssh_off": False}]}))
+        page.goto(base + "/threats?restrict=all")
+        page.wait_for_timeout(2500)
+        assert previews, "the check was not started"
+        assert "restrict=all" not in page.url  # no second start on reload
+        browser.close()
