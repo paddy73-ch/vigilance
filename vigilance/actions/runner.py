@@ -37,21 +37,37 @@ logger = logging.getLogger(__name__)
 KINDS = ("suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on")
 SSH_KINDS = ("ssh_off", "ssh_on")
 SSH_STATE = "/var/lib/vigilance/ssh-units"
-# Stop and disable the SSH server; remember which units were on, so "ssh_on" restores exactly those.
-SSH_OFF = f"""st={SSH_STATE}; mkdir -p "$(dirname "$st")"; : > "$st"
+# Does an SSH server still listen? With ss: sshd on any port, or anything on port 22 (socket
+# activation shows systemd there). Without ss: any SSH unit active or an sshd process running.
+SSH_LISTENING = """ssh_listening() {
+  if command -v ss >/dev/null 2>&1; then
+    ss -Hltnp 2>/dev/null | grep -q '"sshd"' && return 0
+    ss -Hltn 2>/dev/null | awk '{print $4}' | grep -qE ':22$'
+  else
+    systemctl is-active -q ssh.socket 2>/dev/null || systemctl is-active -q ssh.service 2>/dev/null || pgrep -x sshd >/dev/null 2>&1
+  fi
+}
+"""
+# Stop and disable the SSH server; remember each unit's state ("enabled" or only "active"), so
+# "ssh_on" restores exactly that and does not change the boot state of a unit that was only running.
+SSH_OFF = SSH_LISTENING + f"""st={SSH_STATE}; mkdir -p "$(dirname "$st")"; : > "$st"
 for u in ssh.socket ssh.service; do
   systemctl cat "$u" >/dev/null 2>&1 || continue
-  if systemctl is-enabled "$u" >/dev/null 2>&1 || systemctl is-active "$u" >/dev/null 2>&1; then echo "$u" >> "$st"; fi
+  if systemctl is-enabled -q "$u" 2>/dev/null; then echo "$u enabled" >> "$st"
+  elif systemctl is-active -q "$u" 2>/dev/null; then echo "$u active" >> "$st"; fi
   systemctl disable --now "$u" || true
 done
 sleep 1
-if ss -Hltn 2>/dev/null | awk '{{print $4}}' | grep -qE ':22$'; then echo "Port 22 lauscht noch"; exit 1; fi
-echo "SSH-Dienst aus. Gemerkt zum Wiedereinschalten: $(tr '\n' ' ' < "$st")"
+if ssh_listening; then echo "SSH-Server lauscht noch"; exit 1; fi
+echo "SSH-Dienst aus. Gemerkt zum Wiedereinschalten: $(cut -d' ' -f1 "$st" | tr '\\n' ' ')"
 """
-SSH_ON = f"""st={SSH_STATE}; units=$(cat "$st" 2>/dev/null); [ -n "$units" ] || units=ssh.service
-for u in $units; do systemctl enable --now "$u"; done
+SSH_ON = SSH_LISTENING + f"""st={SSH_STATE}; [ -s "$st" ] || echo "ssh.service enabled" > "$st"
+while read -r u how; do
+  [ -n "$u" ] || continue
+  if [ "$how" = enabled ]; then systemctl enable --now "$u"; else systemctl start "$u"; fi
+done < "$st"
 sleep 1
-if ss -Hltn 2>/dev/null | awk '{{print $4}}' | grep -qE ':22$'; then echo "SSH lauscht wieder auf Port 22 ($units)"; else echo "Port 22 lauscht nicht"; exit 1; fi
+if ssh_listening; then echo "SSH-Server lauscht wieder ($(cut -d' ' -f1 "$st" | tr '\\n' ' '))"; else echo "SSH-Server lauscht nicht"; exit 1; fi
 """
 NODE_KINDS = ("suggested", "full_upgrade")
 DPKG_OPTS = "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"

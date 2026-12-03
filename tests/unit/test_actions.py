@@ -442,6 +442,6 @@ async def test_ssh_off_plan_needs_pct(db_session, monkeypatch):
     p = await runner.plan(db_session, ct, "ssh_off")
     assert p["blocked"] is None and "disable --now" in p["commands"][0] and runner.SSH_STATE in p["commands"][0]
     on = await runner.plan(db_session, ct, "ssh_on")
-    assert "enable --now" in on["commands"][0]
+    assert "enable --now" in on["commands"][0] and "systemctl start" in on["commands"][0]
     vm = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=151, name="vm", type="qemu", status="running")
     assert (await runner.plan(db_session, vm, "ssh_off"))["blocked"]  # VMs: never
