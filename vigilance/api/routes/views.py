@@ -566,6 +566,8 @@ def _finding_row(f: F, t: T, c: C) -> dict:
         # filtered: the advisory data restricts it to other systems; hint: only the title says so
         "only_on": [os_label(g) for g in details.get("goos") or []],
         "not_affected_reason": ("nur Kernel-Header, kein Kernel" if details.get("headers_only") else
+                                "NVD kennt nur Upstream-Versionen; die Distribution hat eigene Daten (OSV)"
+                                if details.get("distro_data") else
                                 ("nur " + ", ".join(os_label(g) for g in details["goos"]) if details.get("goos") else None)),
         "os_hint": os_hint(c.title, (c.description or "")[:300]),
         "note": source_note(c.source, c.title, c.description),

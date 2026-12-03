@@ -5,6 +5,19 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.33.0 – 2026-12-03
+
+### Geändert
+- **NVD nicht mehr gegen Debian-, Ubuntu- und Alpine-Pakete:** NVD kennt nur Upstream-Versionen. Die
+  Distributionen spielen Korrekturen ein, ohne die Upstream-Version zu ändern (z. B. curl 8.14.1-2+deb13u7
+  enthält Korrekturen, die NVD erst ab 8.19.0 sieht). Für solche Pakete liefert OSV schon die Daten der
+  Distribution; NVD-Treffer darauf gelten jetzt als „nicht betroffen“ (Grund wird angezeigt). NVD bleibt für
+  die Router-Firmware und Programme ohne Distributionsdaten. Ist OSV ausgeschaltet, gelten die NVD-Treffer
+  wieder.
+- **Port 22 in Containern im pct-Modus:** Vigilance schlägt dafür keine Firewall-Regel mehr vor („nur LAN
+  und VPN“), sondern verweist auf „SSH-Dienst abschalten“ auf der Host-Seite. Wer selbst per SSH hineingeht,
+  kann mit „Einschränken…“ weiterhin auf LAN und VPN begrenzen. VMs und Knoten im SSH-Modus wie bisher.
+
 ## 0.32.1 – 2026-12-03
 
 ### Behoben

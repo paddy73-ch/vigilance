@@ -503,8 +503,10 @@ async def test_router_config(client):
 
 
 @pytest.mark.asyncio
-async def test_restriction_suggestions(client, any_engine):
+async def test_restriction_suggestions(client, any_engine, monkeypatch):
     from vigilance.database.models import Inventory
+    from vigilance.discovery import access
+    monkeypatch.setattr(access, "mode_for", lambda name: "ssh")  # SSH mode: Vigilance needs sshd, LAN + VPN
     maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
     async with maker() as db:
         inv = await db.get(Inventory, client.hosts["adguard"].id)
@@ -542,3 +544,23 @@ async def test_restriction_on_zoraxy_host_itself_stays_open(client, any_engine):
         await db.commit()
     rows = [r for r in (await client.get("/api/threats/restrictions")).json()["rows"] if r["port"] == "8000"]
     assert len(rows) == 1 and rows[0]["keep_open"] and rows[0]["sources"] == [] and "Loopback" in rows[0]["why"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode, ssh_off", [("pct", True), ("ssh", False)])
+async def test_restriction_ssh_in_pct_container(client, any_engine, monkeypatch, mode, ssh_off):
+    """pct mode: Vigilance does not need sshd, so no firewall proposal but "switch the service off"."""
+    from vigilance.database.models import Inventory
+    from vigilance.discovery import access
+    monkeypatch.setattr(access, "mode_for", lambda name: mode)
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as db:
+        inv = await db.get(Inventory, client.hosts["adguard"].id)
+        inv.type, inv.ip_address = "lxc", "192.168.192.50"
+        sock = {"proto": "tcp", "port": "22", "local": "0.0.0.0:22", "process": "systemd", "loopback": False}
+        inv.removal_check = json.dumps({"exposure": {"supported": True, "root": True, "running": ["a"],
+                                                     "listening": {"openssh-server": [sock]}}})
+        await db.commit()
+    rows = [r for r in (await client.get("/api/threats/restrictions")).json()["rows"] if r["port"] == "22"]
+    assert len(rows) == 1 and rows[0]["ssh_off"] is ssh_off and not rows[0]["keep_open"]
+    assert (rows[0]["sources"] == []) is ssh_off and ("pct" in rows[0]["why"]) is ssh_off

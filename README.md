@@ -27,7 +27,10 @@ The web UI is in German; this README and the code are in English.
   custom checks (`config.yaml`, `discovery:`).
 - **Advisory sources**: OSV.dev (Debian, Ubuntu, Alpine, Go modules), GitHub Security Advisories, the
   Tailscale security bulletins; optionally NVD, the Debian and the Ubuntu security trackers. Each source
-  can be switched on and off in the UI.
+  can be switched on and off in the UI. NVD only knows upstream versions, so its matches on Debian,
+  Ubuntu and Alpine packages count as "not affected" while OSV is on (the distributions backport fixes
+  without changing the upstream version); NVD is used for the router firmware and software without
+  distribution data.
 - **Real threat ranking**: open findings ranked by evidence of attacks (CISA KEV), the predicted
   chance of exploitation (FIRST EPSS), severity and whether a running process uses the package or
   listens on a port. Workarounds are shown where an advisory has a section for them.
