@@ -173,3 +173,29 @@ def test_busy_pointer_after_two_seconds(server):
         }""")
         assert (early, late, after, cursor) == (False, True, False, "progress")
         browser.close()
+
+
+def test_ssh_off_for_all_opens_the_action_dialog(server):
+    """The button on the threat page must open the action dialog (it was missing on that page)."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    base, _ = server
+    with playwright.sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox"]}
+        if os.environ.get("VIGILANCE_E2E_CHROME"):
+            kwargs["executable_path"] = os.environ["VIGILANCE_E2E_CHROME"]
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1400, "height": 900})
+        requests = []
+        page.on("request", lambda r: requests.append(r.url) if "/api/actions/preview" in r.url else None)
+        page.route("**/api/threats/restrictions", lambda route: route.fulfill(json={"zoraxy_ip": None, "rows": [
+            {"host": {"id": 1, "name": "ct-a", "ip": "192.0.2.10", "type": "lxc", "vmid": 110}, "proto": "tcp",
+             "port": "22", "process": "systemd", "scope": "all", "docker": False, "state": "open", "internet": False,
+             "sources": [], "why": "x", "keep_open": False, "pending": False, "ssh_off": True}]}))
+        page.goto(base + "/threats")
+        button = page.get_by_role("button", name="SSH-Dienst auf 1 Container abschalten")
+        button.wait_for(timeout=10000)
+        button.click()
+        page.locator(".dialog-scrim:not(#vigilance-token-dialog)").wait_for(timeout=5000)
+        page.wait_for_timeout(500)
+        assert requests, "no preview request: the dialog did not open"
+        browser.close()

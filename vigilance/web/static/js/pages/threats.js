@@ -26,7 +26,12 @@ document.addEventListener("alpine:init", () => {
     sshAllText() {
       const n = this.rsSshHosts().length;
       return "Vigilance braucht SSH in " + (n === 1 ? "diesem Container" : "diesen " + n + " Containern") +
-        " nicht (Zugang über pct). Abschalten stoppt den SSH-Dienst; vorher kannst du Snapshots anlegen lassen. Wer selbst per SSH hineingeht, lässt ihn an.";
+        " nicht (Zugang über pct). Im nächsten Schritt siehst du die Vorschau, kannst einzelne Container abwählen und vorher Snapshots anlegen lassen. Wo du selbst per SSH hineingehst, lass den Dienst an.";
+    },
+    sshAllNames() {
+      const seen = new Set();
+      return this.rs.rows.filter((r) => r.ssh_off && !r.pending && !seen.has(r.host.id) && seen.add(r.host.id))
+        .map((r) => r.host.name).sort().join(", ");
     },
     async refreshAll() {
       await this.load();
