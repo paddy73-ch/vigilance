@@ -5,6 +5,17 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.33.2 – 2026-12-03
+
+### Behoben
+- **„SSH-Dienst auf N Containern abschalten“ tat nichts:** Die Bedrohungs-Seite hatte den Aktions-Dialog
+  nicht eingebunden; der Klick blieb ohne Wirkung. Der Hinweis steht jetzt als eigenes, auffälliges Feld
+  über „Ports ohne Einschränkung“, mit den Namen der Container.
+
+### Neu
+- **Aktions-Dialog: einzelne Hosts abwählen:** Bei mehreren Hosts hat jeder in der Vorschau ein Häkchen;
+  ausgeführt wird nur auf den angehakten. Lange Befehle sind zugeklappt („Befehle anzeigen“).
+
 ## 0.33.1 – 2026-12-03
 
 ### Neu

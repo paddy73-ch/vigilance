@@ -24,8 +24,13 @@
               <p class="note" x-show="preview.busy">Es läuft bereits eine Aktion. Starten geht erst, wenn sie fertig ist.</p>
               <template x-for="h in runnable()" :key="h.host_id">
                 <div class="act-host">
-                  <div class="act-host-head"><strong x-text="h.host"></strong> <span class="muted" x-text="changeText(h)"></span></div>
-                  <div class="cmd"><code x-text="h.commands.join('\n')"></code></div>
+                  <div class="act-host-head">
+                    <label class="check" x-show="runnable().length > 1"><input type="checkbox" :checked="!excluded.includes(h.host_id)" @change="toggleHost(h.host_id, $event.target.checked)" :aria-label="'Auf ' + h.host + ' ausführen'"></label>
+                    <strong x-text="h.host"></strong> <span class="muted" x-text="changeText(h)"></span></div>
+                  <details class="cmd-details" :open="h.commands.join('\n').split('\n').length <= 3">
+                    <summary class="faint">Befehle anzeigen</summary>
+                    <div class="cmd"><code x-text="h.commands.join('\n')"></code></div>
+                  </details>
                   <template x-if="h.changes">
                     <ul class="act-changes">
                       <template x-for="c in h.changes.upgrade" :key="'u' + c"><li class="ver" x-text="c"></li></template>
@@ -94,8 +99,8 @@
 
         <div class="actions">
           <button class="btn" @click="close()" x-text="phase === 'preview' ? 'Abbrechen' : 'Schliessen'"></button>
-          <button class="btn btn-primary" x-show="phase === 'preview'" :disabled="!preview || preview.busy || !runnable().length || starting || (hasNode() && !confirmHost)"
-                  @click="run()" x-text="!runnable().length ? 'Nichts auszuführen' : (hasNode() ? 'Auf dem Proxmox-Host ausführen' : 'Auf ' + V.plural(runnable().length, 'Host', 'Hosts') + ' ausführen')"></button>
+          <button class="btn btn-primary" x-show="phase === 'preview'" :disabled="!preview || preview.busy || !chosen().length || starting || (hasNode() && !confirmHost)"
+                  @click="run()" x-text="!chosen().length ? 'Nichts auszuführen' : (hasNode() ? 'Auf dem Proxmox-Host ausführen' : 'Auf ' + V.plural(chosen().length, 'Host', 'Hosts') + ' ausführen')"></button>
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block page_script %}<script defer src="/static/js/router.js?v={{ asset_version }}"></script><script defer src="/static/js/drawer.js?v={{ asset_version }}"></script><script defer src="/static/js/pages/threats.js?v={{ asset_version }}"></script>{% endblock %}
+{% block page_script %}<script defer src="/static/js/router.js?v={{ asset_version }}"></script><script defer src="/static/js/actions.js?v={{ asset_version }}"></script><script defer src="/static/js/drawer.js?v={{ asset_version }}"></script><script defer src="/static/js/pages/threats.js?v={{ asset_version }}"></script>{% endblock %}
 {% block content %}
 <div x-data="threatsPage" x-cloak @vigilance-changed.window="refreshAll()">
   <div class="page-head">
@@ -52,15 +52,20 @@
     </p>
   </section>
 
+  <section class="panel notice-row" x-show="rsSshHosts().length">
+    <div class="grow">
+      <h2 x-text="'SSH-Dienst in ' + V.plural(rsSshHosts().length, 'Container', 'Containern') + ' unnötig'"></h2>
+      <p class="muted" x-text="sshAllText()"></p>
+      <p class="faint" x-text="sshAllNames()"></p>
+    </div>
+    <button class="btn btn-primary" @click="$dispatch('open-actions', { kind: 'ssh_off', hostIds: rsSshHosts(), title: V.plural(rsSshHosts().length, 'Container', 'Container') })"
+            x-text="'SSH-Dienst auf ' + V.plural(rsSshHosts().length, 'Container', 'Containern') + ' abschalten'"></button>
+  </section>
+
   <section class="panel restrict-panel" x-show="rs.rows.length">
     <div class="panel-head">
       <h2>Ports ohne Einschränkung</h2>
       <span class="faint" x-text="rsSummary()"></span>
-    </div>
-    <div class="panel-pad action-bar ssh-all" x-show="rsSshHosts().length">
-      <p class="grow" x-text="sshAllText()"></p>
-      <button class="btn" @click="$dispatch('open-actions', { kind: 'ssh_off', hostIds: rsSshHosts(), title: V.plural(rsSshHosts().length, 'Container', 'Container') })"
-              x-text="'SSH-Dienst auf ' + V.plural(rsSshHosts().length, 'Container', 'Containern') + ' abschalten'"></button>
     </div>
     <p class="panel-pad faint">Ports von Containern und VMs, die keine Firewall einschränkt, mit einem Vorschlag, wer zugreifen darf. Die Quellen kannst du ändern (mehrere mit Komma). Vigilance setzt nur Regeln für diese Ports in der Proxmox-Firewall des Gasts; andere Ports ändern sich nicht. Jede Änderung hat 5 Minuten Probezeit.</p>
     <table class="rows restrict-table">
@@ -246,5 +251,6 @@
     </dl>
     <p class="muted threat-note">EPSS schätzt die Wahrscheinlichkeit, dass eine Lücke in den nächsten 30 Tagen ausgenutzt wird. „Im Einsatz“ prüft der Scan über die Dateien, die laufende Prozesse geladen haben, und die offenen Ports (<code>ss</code>); dafür braucht er root. Ein Paket, das gerade nicht geladen ist, kann bei Bedarf trotzdem gestartet werden.</p>
   </section>
+  {% include "_actions.html" %}
 </div>
 {% endblock %}

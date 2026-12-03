@@ -342,7 +342,7 @@ ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .dialog-body { padding: 16px 22px; overflow-y: auto; min-height: 120px; }
 .dialog-wide > .actions { padding: 14px 22px; border-top: 1px solid var(--line); }
 .act-host + .act-host { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
-.act-host-head { margin-bottom: 8px; }
+.act-host-head { margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .act-changes, .act-skipped { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13px; }
 .act-changes { max-height: 180px; overflow-y: auto; }
 .act-remove { color: var(--high); }
@@ -612,3 +612,5 @@ body.is-scanning, body.is-scanning * { cursor: progress; }
 
 /* long-running request or action (see busyStart in app.js) */
 html.busy, html.busy * { cursor: progress !important; }
+.cmd-details > summary { cursor: pointer; margin-bottom: 6px; }
+.cmd-details[open] > summary { display: none; }
