@@ -36,6 +36,11 @@ logger = logging.getLogger(__name__)
 
 KINDS = ("suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on")
 SSH_KINDS = ("ssh_off", "ssh_on")
+# kinds for which a stopped container is started, updated, scanned and shut down again
+START_KINDS = ("suggested", "full_upgrade")
+STOPPED_NOTE = ("Container ist gestoppt: Vigilance startet ihn, spielt die Updates ein, scannt ihn und fährt ihn "
+                "danach wieder herunter. Eine Simulation ist im gestoppten Zustand nicht möglich; die Liste "
+                "beruht auf dem letzten Scan, als er lief.")
 SSH_STATE = "/var/lib/vigilance/ssh-units"
 # Does an SSH server still listen? With ss: sshd on any port, or anything on port 22 (socket
 # activation shows systemd there). Without ss: any SSH unit active or an sshd process running.
@@ -111,8 +116,12 @@ def blocked_reason(inv: Inventory, kind: str = "suggested") -> Optional[str]:
     elif inv.type != "lxc":
         return "Nicht unterstützt."
     if inv.status != "running":
-        return "Host läuft nicht."
-    if inv.last_scan_status != "ok":
+        # a stopped container is started for an update and shut down again afterwards (see power.py)
+        if not (inv.type == "lxc" and kind in START_KINDS):
+            return "Host läuft nicht."
+        if not inv.os_id:
+            return "Host läuft nicht und wurde noch nie gescannt."
+    elif inv.last_scan_status != "ok":
         return "Beim letzten Scan nicht erreichbar."
     if (inv.os_id or "") not in ("debian", "ubuntu"):
         return "Nur Debian und Ubuntu (apt) werden unterstützt."
@@ -200,6 +209,14 @@ async def plan(db: AsyncSession, inv: Inventory, kind: str) -> dict:
     if result["blocked"]:
         return result
     sudo = "sudo -n " if node else ""
+    if inv.status != "running":
+        from vigilance.discovery import access
+        pnode = await db.get(ProxmoxNode, inv.proxmox_node_id)
+        if access.mode_for(pnode.name if pnode else None) != "pct":
+            result["blocked"] = ("Host läuft nicht. Gestoppte Container startet Vigilance nur im Zugang "
+                                 "„Über den Proxmox-Host (pct)“.")
+            return result
+        result["stopped"] = True
 
     if kind == "full_upgrade":
         # Proxmox documents dist-upgrade (same as full-upgrade) for the host
@@ -395,6 +412,9 @@ async def preview(db: AsyncSession, inventories: List[Inventory], kind: str) -> 
     async def simulate(p):
         if p["host_id"] not in targets:
             return p
+        if p.get("stopped"):  # nothing can run in a stopped container
+            p["note"] = STOPPED_NOTE
+            return p
         if kind in SSH_KINDS:  # nothing to simulate: show what will happen
             p["note"] = ("Stoppt den SSH-Server und schaltet ihn beim Start ab (ssh.socket / ssh.service); merkt sich, "
                          "was an war. Zugang bleibt über „pct enter“ auf dem Proxmox-Host.") if kind == "ssh_off" else \
@@ -489,24 +509,68 @@ async def _execute(batch_id: str):
         rest = [r.id for r in runs if r.inventory_id not in proxies]
 
         changed = False
+        started: Dict[int, int] = {}  # run id -> inventory id of containers Vigilance started
         for run_id in first:
-            changed |= await _execute_run(run_id)
+            changed |= await _execute_run(run_id, started)
         sem = asyncio.Semaphore(max(1, PARALLEL))
 
         async def bounded(run_id):
             async with sem:
-                return await _execute_run(run_id)
+                return await _execute_run(run_id, started)
 
         changed |= any(await asyncio.gather(*(bounded(r) for r in rest)))
-    if changed:
+    if started:
+        # scan while the started containers still run, so their packages are current, then shut them down
+        try:
+            await trigger_scan_now(wait=True)
+        except Exception:
+            logger.exception("Scan after actions failed")
+        await _shutdown_started(started)
+    elif changed:
         try:
             await trigger_scan_now()
         except Exception:
             logger.exception("Scan after actions could not be started")
 
 
-async def _execute_run(run_id: int) -> bool:
-    """Execute one queued run. Returns True if commands ran (successful or not)."""
+async def _shutdown_started(started: Dict[int, int]) -> None:
+    """Shut down the containers Vigilance started for an update and note it on their runs."""
+    from vigilance.actions import power
+    from vigilance.database.base import async_session_maker
+    async with async_session_maker() as db:
+        for run_id, inv_id in started.items():
+            run = await db.get(ActionRun, run_id)
+            inv = await db.get(Inventory, inv_id)
+            node = await db.get(ProxmoxNode, inv.proxmox_node_id) if inv else None
+            ok, why = await power.shutdown(node, inv) if node else (False, "Host nicht mehr vorhanden")
+            note = ("Container nach Update und Scan wieder heruntergefahren." if ok
+                    else f"Container läuft noch: Herunterfahren fehlgeschlagen ({why}). Bitte in Proxmox stoppen.")
+            if ok and inv:
+                inv.status = "stopped"
+            if run:
+                run.output = ((run.output or "") + "\n" + note).strip()
+            await db.commit()
+
+
+async def _wait_ready(target: dict, timeout: int = 90) -> bool:
+    """After a start: wait until commands run in the container and it has a default route (apt needs it)."""
+    waited = 0
+    while waited < timeout:
+        try:
+            res = await _run(target, "ip route show default 2>/dev/null | grep -q . || ip -6 route show default | grep -q .", 15)
+            if res.exit_code == 0:
+                await asyncio.sleep(3)  # DNS and the like settle
+                return True
+        except Exception:
+            pass
+        await asyncio.sleep(3)
+        waited += 3
+    return False
+
+
+async def _execute_run(run_id: int, started: Optional[Dict[int, int]] = None) -> bool:
+    """Execute one queued run. Returns True if commands ran (successful or not). A stopped container is
+    started first and recorded in ``started`` (the batch shuts it down after the scan)."""
     from vigilance.database.base import async_session_maker
 
     async with async_session_maker() as db:
@@ -542,6 +606,25 @@ async def _execute_run(run_id: int) -> bool:
                 return False
             run.snapshot = name[:64]
             await db.commit()
+        if inv.status != "running" and inv.type == "lxc":
+            from vigilance.actions import power
+            node = await db.get(ProxmoxNode, inv.proxmox_node_id)
+            ok, why = await power.start(node, inv)
+            if not ok:
+                run.status, run.output = "failed", f"Start fehlgeschlagen: {why}. Auf diesem Host wurde nichts geändert."
+                run.finished_at = datetime.utcnow()
+                await db.commit()
+                return False
+            if started is not None:
+                started[run.id] = inv.id
+            run.output = "Container für das Update gestartet."
+            await db.commit()
+            if not await _wait_ready(await _ssh_target(db, inv)):
+                run.status = "failed"
+                run.output += "\nNach dem Start nicht bereit (kein Netz nach 90 s). Nichts geändert; er wird wieder heruntergefahren."
+                run.finished_at = datetime.utcnow()
+                await db.commit()
+                return False
         try:
             target = await _ssh_target(db, inv)
             body = script(json.loads(run.commands))
@@ -550,7 +633,8 @@ async def _execute_run(run_id: int) -> bool:
             else:
                 res = await _run(target, body, EXEC_TIMEOUT)
             out = res.stdout or res.stderr or ""
-            run.output = out[-OUTPUT_LIMIT:]
+            prefix = (run.output + "\n") if run.output else ""
+            run.output = (prefix + out)[-OUTPUT_LIMIT:]
             run.exit_code = res.exit_code
             run.status = "ok" if res.exit_code == 0 else "failed"
             changed = True

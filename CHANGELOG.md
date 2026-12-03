@@ -5,6 +5,16 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.0 – 2026-12-03
+
+### Neu
+- **Updates für gestoppte Container:** „Vorschläge umsetzen“ und „Vollständiges Upgrade“ gehen jetzt auch bei
+  gestoppten Containern (Zugang „Über den Proxmox-Host (pct)“). Vigilance startet den Container, spielt die
+  Updates ein, scannt ihn, solange er läuft, und fährt ihn danach wieder herunter (sauber, nach 120 s hart).
+  Ein Container, der nur ab und zu läuft, bleibt so aktuell. Eine Simulation ist im gestoppten Zustand nicht
+  möglich; die Vorschau sagt das. Der Proxmox-Token braucht dafür zusätzlich VM.PowerMgmt. VMs werden nie
+  gestartet.
+
 ## 0.33.4 – 2026-12-03
 
 ### Geändert
