@@ -30,6 +30,20 @@
         </template>
       </tbody>
     </table>
+    <div class="panel-pad nvd-key" x-show="sources.some((s) => s.source === 'nvd')">
+      <h3>NVD-API-Schlüssel</h3>
+      <p class="muted" x-text="keyText()"></p>
+      <form class="nvd-key-form" @submit.prevent="saveKey()">
+        <label class="sr-only" for="nvd-key">NVD-API-Schlüssel</label>
+        <input id="nvd-key" class="input" type="password" autocomplete="off" spellcheck="false" x-model.trim="newKey"
+               :placeholder="key.set ? 'Neuen Schlüssel eintragen, um ihn zu ersetzen' : 'Schlüssel von NVD, z. B. 1234abcd-…'">
+        <button class="btn btn-sm" type="submit" :disabled="savingKey || !newKey">Prüfen und speichern</button>
+        <button class="btn btn-sm" type="button" x-show="key.origin === 'ui'" :disabled="savingKey" @click="removeKey()">Entfernen</button>
+      </form>
+      <p class="faint small">Ohne Schlüssel erlaubt NVD 5 Anfragen pro 30 Sekunden; ein voller Abgleich dauert dann etwa eine Viertelstunde, mit Schlüssel wenige Minuten.
+        Einen Schlüssel gibt es kostenlos bei <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener">nvd.nist.gov</a>.
+        Vigilance fragt NVD vor dem Speichern einmal mit dem Schlüssel an; einen abgelehnten speichert es nicht. Der Schlüssel liegt in der Datenbank und wird nicht wieder angezeigt; er gilt vor <code>VIGILANCE_NVD_API_KEY</code> in der <code>.env</code>.</p>
+    </div>
     <p class="panel-pad faint">Ausschalten blendet die Befunde der Quelle sofort aus, sie bleiben aber gespeichert. Einschalten holt sie mit ihrem Status zurück und startet einen Abgleich für die Quelle. Die Wahl hier gilt vor <code>config.yaml</code>.</p>
   </section>
 </div>

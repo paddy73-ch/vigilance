@@ -158,11 +158,6 @@ class CVESyncOrchestrator:
                 await self._set_status("tailscale", status="skipped", entries_count=0,
                                        last_sync_at=datetime.utcnow(), error_message=results["tailscale"]["message"])
 
-        if "nvd" in wanted:
-            cfg = settings.cve_sync.nvd if settings.cve_sync else {}
-            results["nvd"] = await self._sync_source(
-                "nvd", lambda: sync_nvd(30, max_pages=cfg.get("max_pages", 0)), names)
-
         if "debian" in wanted:
             suites = (settings.cve_sync.debian if settings.cve_sync else {}).get("suites", ["bookworm", "trixie"])
             results["debian"] = await self._sync_source("debian", lambda: sync_debian(suites), names)
@@ -173,6 +168,13 @@ class CVESyncOrchestrator:
 
         for source in intel:
             results[source] = await self._sync_intel(source, forced=bool(sources))
+
+        # last: without an API key NVD allows one request per 6 s, so a full pass takes a quarter of an hour;
+        # the other sources should not wait for it
+        if "nvd" in wanted:
+            cfg = settings.cve_sync.nvd if settings.cve_sync else {}
+            results["nvd"] = await self._sync_source(
+                "nvd", lambda: sync_nvd(30, max_pages=cfg.get("max_pages", 0)), names)
 
         if self._rolled_back:
             # A rollback expires all loaded objects; reload before matching (no lazy loads in async).

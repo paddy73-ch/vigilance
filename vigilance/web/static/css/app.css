@@ -604,3 +604,8 @@ body.is-scanning, body.is-scanning * { cursor: progress; }
 .restrict-table .input-sm { min-width: 18ch; width: 100%; }
 .rs-host { margin-bottom: 10px; }
 .rs-host h4 { font-size: 14px; font-weight: 600; }
+
+.nvd-key { border-top: 1px solid var(--line); }
+.nvd-key h3 { margin: 0 0 4px; font-size: 15px; }
+.nvd-key-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+.nvd-key-form .input { flex: 1 1 280px; max-width: 420px; }

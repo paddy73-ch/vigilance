@@ -5,6 +5,21 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.32.0 – 2026-12-03
+
+### Neu
+- **NVD-API-Schlüssel in der Oberfläche:** Verwaltung › Quellen hat ein Feld für den Schlüssel. Vigilance
+  fragt NVD vor dem Speichern einmal damit an und speichert einen abgelehnten Schlüssel nicht. Der Schlüssel
+  liegt in der Datenbank, wird nie wieder angezeigt und gilt vor `VIGILANCE_NVD_API_KEY`; „Entfernen“ fällt
+  auf den Wert aus der `.env` zurück.
+
+### Behoben
+- **NVD „429 Too Many Requests“:** Ohne gültigen API-Schlüssel erlaubt NVD 5 Anfragen pro 30 Sekunden.
+  Vigilance holte die Seiten ohne Pause und brach beim ersten 429 ab. Jetzt wartet es zwischen zwei
+  Anfragen 6 Sekunden (mit Schlüssel 1 Sekunde), wartet ein 429/403/503 ab (`Retry-After`, sonst 30 s und
+  mehr) und fragt dieselbe Seite erneut. Die Firmware-Abfrage für den Router teilt sich dieses Tempo mit dem
+  Abgleich. NVD läuft jetzt als letzte Quelle, damit Debian, Ubuntu, KEV und EPSS nicht darauf warten.
+
 ## 0.31.1 – 2026-12-03
 
 ### Neu
