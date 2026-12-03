@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from vigilance.actions import runner
 from vigilance.api.deps import get_current_user_optional, get_db, require_write_access
 from vigilance.core.security import User
+from vigilance.database import crud
 from vigilance.database.models import ActionRun, Inventory
 
 router = APIRouter()

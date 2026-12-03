@@ -87,7 +87,7 @@
               <template x-for="r in runs" :key="r.id">
                 <tbody>
                   <tr>
-                    <td><span x-text="r.host"></span><div class="faint" x-show="r.snapshot" x-text="r.snapshot.startsWith('vzdump:') ? 'Sicherung auf ' + r.snapshot.slice(7) : 'Snapshot ' + r.snapshot"></div></td>
+                    <td><span x-text="r.host"></span><div class="faint" x-show="r.snapshot" x-text="(r.snapshot || '').startsWith('vzdump:') ? 'Sicherung auf ' + r.snapshot.slice(7) : 'Snapshot ' + r.snapshot"></div></td>
                     <td><span class="tag" :class="statusClass(r.status)" x-text="statusLabel(r.status)"></span></td>
                     <td class="right"><button class="btn btn-sm" x-show="r.output" @click="openLog[r.id] = !openLog[r.id]" x-text="openLog[r.id] ? 'Ausgabe schliessen' : 'Ausgabe'"></button></td>
                   </tr>
