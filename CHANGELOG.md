@@ -10,6 +10,14 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ### Geändert
 - **Host-Balken auf der Übersicht:** Der graue Teil „nur laut Debian unwichtige Lücken“ steht jetzt ganz
   rechts, nach den kritischen Lücken, im Balken und in der Legende.
+- **Übersicht: alle Vorschläge rechts in der Kachel:** Neben der Zusammenfassung stehen die Knöpfe
+  „Vorschläge umsetzen“, „Kernel entfernen“, „SSH-Dienst abschalten“ und „Ports einschränken“, je mit einer
+  Zeile, was sie betreffen. Was gerade nichts zu tun hat, ist ausgegraut („nichts zu tun“). Das eigene Feld
+  „Überflüssige Kernel-Pakete“ entfällt; die Vorschau des Knopfs zeigt weiterhin alles.
+
+### Behoben
+- **„2 per Update auf 0 Hosts“:** Die Zahl der Befunde zählte gestoppte Hosts mit, die Zahl der Hosts nicht.
+  Jetzt zählen beide gleich, und gestoppte Hosts werden genannt („gestoppt: netalertx“).
 
 ## 0.33.3 – 2026-12-03
 
