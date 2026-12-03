@@ -414,12 +414,14 @@ async def preview(db: AsyncSession, inventories: List[Inventory], kind: str) -> 
 
     sem = asyncio.Semaphore(4)
     by_id = {inv.id: inv for inv in inventories}
+    # loaded before the parallel part: the request's DB session must not be used by several tasks at once
+    nodes = {n.id: n for n in (await db.execute(select(ProxmoxNode))).scalars()}
 
     async def snapshot_check(p):
         inv = by_id.get(p["host_id"])
-        if p["host_id"] in targets and inv and inv.type in ("lxc", "qemu"):
+        node = nodes.get(inv.proxmox_node_id) if inv else None
+        if p["host_id"] in targets and inv and node and inv.type in ("lxc", "qemu"):
             from vigilance.actions import snapshots
-            node = await db.get(ProxmoxNode, inv.proxmox_node_id)
             p["snapshot_possible"], p["snapshot_reason"] = await snapshots.can_snapshot(node, inv)
 
     async def bounded(p):
