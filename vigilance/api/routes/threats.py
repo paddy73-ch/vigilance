@@ -347,6 +347,12 @@ async def restriction_suggestions(db: AsyncSession = Depends(get_db),
             lan = _lan_of(h.ip_address)
             if direct:
                 sources, why, keep = [], "Der Router leitet diesen Port direkt weiter (" + direct[0]["label"] + "); er soll offen bleiben.", True
+            elif zoraxy and zhost and zhost["id"] == h.id:
+                # Zoraxy routes to its own host: that traffic goes over loopback/the Docker bridge and never
+                # passes the Proxmox firewall, so "only Zoraxy" would only lock out direct access by IP.
+                sources, keep = [], True
+                why = ("Zoraxy leitet auf den eigenen Host weiter (" + ", ".join(sorted({e["label"] for e in zoraxy}))
+                       + ", Loopback); eine Regel „nur Zoraxy“ würde nur den Direktzugriff per IP sperren.")
             elif zoraxy and zhost and zhost.get("ip"):
                 sources = [zhost["ip"]]
                 why, keep = "Wird über Zoraxy genutzt (" + ", ".join(sorted({e["label"] for e in zoraxy})) + ").", False

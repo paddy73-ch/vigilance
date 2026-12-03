@@ -14,6 +14,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   „SSH-Dienst einschalten“ wieder zurückholen. Das Paket bleibt installiert. Bei VMs und im SSH-Modus ist
   die Aktion gesperrt, weil Vigilance SSH dort selbst braucht.
 
+### Behoben
+- **Ports auf dem Zoraxy-Host selbst:** Leitet Zoraxy auf den eigenen Host weiter (z. B. die Zoraxy-Oberfläche
+  auf Port 8000), schlägt Vigilance nicht mehr „nur Zoraxy“ vor. Dieser Verkehr läuft über Loopback bzw. die
+  Docker-Bridge und nie über die Proxmox-Firewall; die Regel hätte nur den Direktzugriff per IP gesperrt.
+  Solche Ports erscheinen jetzt als „bleibt offen“; im Dialog „Einschränken…“ wird Zoraxy dort nicht angeboten.
+
 ### Geändert
 - Veraltete Hinweise auf Ansible in den Kommentaren entfernt; Vigilance verteilt seinen Schlüssel nicht
   und braucht im `pct`-Modus keinen.
