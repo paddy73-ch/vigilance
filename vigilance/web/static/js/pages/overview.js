@@ -1,11 +1,10 @@
 document.addEventListener("alpine:init", () => {
-  // Order and meaning of the host bar (left to right). "fix": an update or removal fixes the worst
+  // Order and meaning of the host bar (left to right); the bar and the legend both follow it. "fix": an update or removal fixes the worst
   // finding of the package; "nofix": none yet (striped).
   const BAR_KINDS = [
     { key: "clean", cls: "m-OK", label: "keine bekannte Lücke" },
     { key: "maybe", cls: "m-MAYBE", label: "vielleicht entfernbar (Compiler, Frage offen)" },
     { key: "removable", cls: "m-TIDY", label: "entfernbar (alte Kernel-Header, Kernel im Container, Compiler)" },
-    { key: "unimportant", cls: "m-UNIMPORTANT", label: "nur laut Debian unwichtige Lücken" },
     { key: "NONE_nofix", cls: "m-NONE nofix", label: "Lücke ohne Bewertung, noch ohne Fix" },
     { key: "NONE_fix", cls: "m-NONE", label: "Lücke ohne Bewertung, behebbar" },
     { key: "LOW_nofix", cls: "m-LOW nofix", label: "niedrige Lücke, noch ohne Fix" },
@@ -16,6 +15,8 @@ document.addEventListener("alpine:init", () => {
     { key: "HIGH_fix", cls: "m-HIGH", label: "hohe Lücke, behebbar" },
     { key: "CRITICAL_nofix", cls: "m-CRITICAL nofix", label: "kritische Lücke, noch ohne Fix" },
     { key: "CRITICAL_fix", cls: "m-CRITICAL", label: "kritische Lücke, behebbar" },
+    // at the end, after the severities: Debian rates these unimportant, so they are set apart
+    { key: "unimportant", cls: "m-UNIMPORTANT", label: "nur laut Debian unwichtige Lücken" },
   ];
 
   Alpine.data("overview", () => ({
@@ -108,7 +109,7 @@ document.addEventListener("alpine:init", () => {
     },
     // Fixable findings by severity (or green: nothing to fix); something to tidy up adds a violet
     // fifth at the end, so a host that is fine stays mostly green.
-    // The host bar: every installed package once, from harmless (green, left) to critical (right); see BAR_KINDS / legend.
+    // The host bar: every installed package once, from harmless (green, left) to critical, then the Debian-unimportant ones (grey, right); see BAR_KINDS / legend.
     barSegments(h) {
       const counts = (h.bar && h.bar.counts) || {};
       return BAR_KINDS.filter((k) => counts[k.key]).map((k) => ({

@@ -5,6 +5,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.33.4 – 2026-12-03
+
+### Geändert
+- **Host-Balken auf der Übersicht:** Der graue Teil „nur laut Debian unwichtige Lücken“ steht jetzt ganz
+  rechts, nach den kritischen Lücken, im Balken und in der Legende.
+
 ## 0.33.3 – 2026-12-03
 
 ### Behoben
