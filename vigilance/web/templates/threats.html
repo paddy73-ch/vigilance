@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block page_script %}<script defer src="/static/js/router.js?v={{ asset_version }}"></script><script defer src="/static/js/drawer.js?v={{ asset_version }}"></script><script defer src="/static/js/pages/threats.js?v={{ asset_version }}"></script>{% endblock %}
 {% block content %}
-<div x-data="threatsPage" x-cloak @vigilance-changed.window="load()">
+<div x-data="threatsPage" x-cloak @vigilance-changed.window="refreshAll()">
   <div class="page-head">
     <div><h1>Reale Bedrohung</h1><p class="muted" x-text="summary()"></p></div>
   </div>
@@ -56,6 +56,11 @@
     <div class="panel-head">
       <h2>Ports ohne Einschränkung</h2>
       <span class="faint" x-text="rsSummary()"></span>
+    </div>
+    <div class="panel-pad action-bar ssh-all" x-show="rsSshHosts().length">
+      <p class="grow" x-text="sshAllText()"></p>
+      <button class="btn" @click="$dispatch('open-actions', { kind: 'ssh_off', hostIds: rsSshHosts(), title: V.plural(rsSshHosts().length, 'Container', 'Container') })"
+              x-text="'SSH-Dienst auf ' + V.plural(rsSshHosts().length, 'Container', 'Containern') + ' abschalten'"></button>
     </div>
     <p class="panel-pad faint">Ports von Containern und VMs, die keine Firewall einschränkt, mit einem Vorschlag, wer zugreifen darf. Die Quellen kannst du ändern (mehrere mit Komma). Vigilance setzt nur Regeln für diese Ports in der Proxmox-Firewall des Gasts; andere Ports ändern sich nicht. Jede Änderung hat 5 Minuten Probezeit.</p>
     <table class="rows restrict-table">

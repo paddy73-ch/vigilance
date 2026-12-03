@@ -5,6 +5,19 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.33.1 – 2026-12-03
+
+### Neu
+- **SSH-Dienst auf allen Containern auf einmal abschalten:** Über der Tabelle „Ports ohne Einschränkung“
+  steht ein Knopf für alle Container im pct-Modus, in denen SSH lauscht. Er öffnet den bekannten
+  Aktions-Dialog (mit Vorschau und optionalen Snapshots) für alle zusammen.
+
+### Behoben
+- **Bedrohungs-Seite nach „SSH-Dienst abschalten“ veraltet:** Bisher zeigte sie den Port erst, wenn der
+  anschliessende Scan aller Hosts den Container erreicht hatte (mehrere Minuten). Jetzt liest Vigilance die
+  lauschenden Ports des Containers gleich nach der Aktion neu, und die Seite lädt beim Schliessen des Dialogs
+  auch die Tabelle „Ports ohne Einschränkung“ neu.
+
 ## 0.33.0 – 2026-12-03
 
 ### Geändert

@@ -445,3 +445,25 @@ async def test_ssh_off_plan_needs_pct(db_session, monkeypatch):
     assert "enable --now" in on["commands"][0] and "systemctl start" in on["commands"][0]
     vm = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=151, name="vm", type="qemu", status="running")
     assert (await runner.plan(db_session, vm, "ssh_off"))["blocked"]  # VMs: never
+
+
+@pytest.mark.asyncio
+async def test_refresh_exposure_after_ssh_action(db_session, monkeypatch):
+    import json as _json
+    from vigilance.actions import runner
+    from vigilance.discovery import exposure
+    node = await crud.create_proxmox_node(db_session, name="pve-x", url="x", token_id="t", token_secret="s")
+    ct = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=160, name="ct", type="lxc", status="running")
+    ct.removal_check = _json.dumps({"build": {"x": 1}, "exposure": {"listening": {"openssh-server": [{"port": "22"}]}}})
+    await db_session.commit()
+
+    async def target(db, inv):
+        return {"host": "h", "port": 22, "user": "u", "key_path": "k", "known_hosts": "kh"}
+
+    async def fake_check(*a):
+        return {"supported": True, "listening": {}}
+    monkeypatch.setattr(runner, "_ssh_target", target)
+    monkeypatch.setattr(exposure, "check_exposure", fake_check)
+    assert await runner.refresh_exposure(db_session, ct)
+    data = _json.loads(ct.removal_check)
+    assert data["exposure"]["listening"] == {} and data["build"] == {"x": 1}  # other checks kept
