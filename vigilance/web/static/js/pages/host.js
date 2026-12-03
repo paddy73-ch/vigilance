@@ -11,6 +11,8 @@ document.addEventListener("alpine:init", () => {
     error: null,
     open: {},
     suggested: null, // true/false once checked
+    fw: null,        // newest firewall change by Vigilance on this host that is still in force
+    fwBusy: false, fwConflict: null,
     async init() {
       await this.load();
       // content renders after the fetch, so the browser cannot jump to a #anchor by itself
@@ -21,6 +23,39 @@ document.addEventListener("alpine:init", () => {
       catch (e) { this.error = e.message; }
       try { this.suggested = (await V.api("/api/actions/available?host_id=" + id)).suggested.length > 0; }
       catch (e) { this.suggested = false; }
+      await this.loadFw();
+    },
+    async loadFw() {
+      try {
+        const all = (await V.api("/api/firewall/changes")).changes;  // newest first
+        this.fw = all.find((c) => c.inventory_id === id && (c.status === "confirmed" || c.status === "pending")) || null;
+      } catch (e) { this.fw = null; }
+    },
+    fwText(c) {
+      const rules = ((c.plan || {}).allow || []).map((a) => a.proto + "/" + a.port + " nur aus " + (a.sources || []).join(", ")).join("; ");
+      const state = c.status === "pending" ? "in Probezeit, noch nicht bestätigt" : "aktiv";
+      return "#" + c.id + " vom " + V.date(c.created_at) + " (" + state + "): " + rules + ".";
+    },
+    async fwRevert(force = false) {
+      const c = this.fw;
+      if (!c) return;
+      this.fwBusy = true;
+      try {
+        await V.api("/api/firewall/changes/" + c.id + "/revert" + (force ? "?force=true" : ""), { method: "POST" });
+        V.toast("#" + c.id + " zurückgenommen.");
+        this.fwConflict = null;
+      } catch (e) {
+        if (e.status === 409 && e.data && e.data.detail && e.data.detail.conflicts) this.fwConflict = e.data.detail.conflicts;
+        else if (!e.cancelled) V.toast("Nicht zurückgenommen: " + e.message, true);
+      }
+      this.fwBusy = false;
+      await this.loadFw();
+    },
+    async fwConfirm() {
+      if (!this.fw) return;
+      try { await V.api("/api/firewall/changes/" + this.fw.id + "/confirm", { method: "POST" }); V.toast("Behalten."); }
+      catch (e) { if (!e.cancelled) V.toast(e.message, true); }
+      await this.loadFw();
     },
     async setBuild(needed) {
       try {

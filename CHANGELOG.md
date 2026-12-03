@@ -5,6 +5,14 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.5 – 2026-12-03
+
+### Neu
+- **Firewall-Änderung auf der Host-Seite zurücknehmen:** Hat Vigilance die Firewall eines Containers oder einer
+  VM geändert, zeigt die Host-Seite die neueste noch gültige Änderung (Ports, erlaubte Quellen, Datum) mit
+  „Zurücknehmen“, in der Probezeit auch „Behalten“. Wurde seither von Hand etwas geändert, fragt Vigilance wie auf
+  der Seite Firewall-Änderungen nach. Ältere Änderungen bleiben unter Verwaltung › Firewall-Änderungen.
+
 ## 0.34.4 – 2026-12-03
 
 ### Geändert
