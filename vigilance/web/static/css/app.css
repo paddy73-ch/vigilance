@@ -614,3 +614,5 @@ body.is-scanning, body.is-scanning * { cursor: progress; }
 html.busy, html.busy * { cursor: progress !important; }
 .cmd-details > summary { cursor: pointer; margin-bottom: 6px; }
 .cmd-details[open] > summary { display: none; }
+.inline-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.inline-form .input { flex: 1 1 220px; max-width: 320px; }

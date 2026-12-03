@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from vigilance.actions import runner
 from vigilance.api.deps import get_current_user_optional, get_db, require_write_access
 from vigilance.core.security import User
+from vigilance.database import crud
 from vigilance.database.models import ActionRun, Inventory
 
 router = APIRouter()
@@ -23,6 +24,8 @@ class ActionRequest(BaseModel):
     confirm_host: bool = False
     # Snapshot of each container / VM right before its commands run (not possible for the Proxmox host)
     snapshot: bool = True
+    # hosts to change without a snapshot although "snapshot" is on (Proxmox cannot snapshot them)
+    no_snapshot_ids: List[int] = Field(default_factory=list)
 
 
 async def _targets(db: AsyncSession, host_ids: Optional[List[int]]) -> List[Inventory]:
@@ -68,7 +71,9 @@ def _run_dict(r: ActionRun, with_output: bool = True) -> dict:
 @router.post("/actions/preview")
 async def preview(body: ActionRequest, db: AsyncSession = Depends(get_db), _: User = Depends(require_write_access)):
     """What would run, what is skipped, and what apt would change (simulation, changes nothing)."""
+    from vigilance.actions import snapshots
     return {"kind": body.kind, "busy": runner.is_busy(), "parallel": runner.PARALLEL,
+            "backup_storage": (await crud.get_setting(db, snapshots.BACKUP_KEY)) or None,
             "hosts": await runner.preview(db, await _targets(db, body.host_ids), body.kind)}
 
 
@@ -78,7 +83,8 @@ async def execute(body: ActionRequest, db: AsyncSession = Depends(get_db), user:
     if any(i.type == "node" for i in targets) and not body.confirm_host:
         raise HTTPException(status_code=400, detail="Für den Proxmox-Host ist eine ausdrückliche Bestätigung nötig.")
     try:
-        batch_id = await runner.start_batch(db, targets, body.kind, user.username, snapshot=body.snapshot)
+        batch_id = await runner.start_batch(db, targets, body.kind, user.username, snapshot=body.snapshot,
+                                           no_snapshot=set(body.no_snapshot_ids))
     except runner.ActionBusy:
         raise HTTPException(status_code=409, detail="Es läuft bereits eine Aktion. Bitte warten, bis sie fertig ist.")
     return {"batch_id": batch_id}

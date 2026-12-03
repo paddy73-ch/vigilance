@@ -48,6 +48,28 @@ def _reason(exc: Exception) -> str:
     return (m.group(1) if m else text)[:300]
 
 
+async def can_snapshot(node: ProxmoxNode, inv: Inventory) -> Tuple[Optional[bool], Optional[str]]:
+    """Ask Proxmox whether the guest can be snapshotted (feature check, read-only, VM.Audit).
+    (True, None), (False, reason) or (None, None) if Proxmox could not be asked."""
+    try:
+        async with ProxmoxClient(node) as client:
+            res = await client._request("GET", f"/api2/json/nodes/{node.name}/{_kind(inv)}/{inv.vmid}/feature",
+                                        params={"feature": "snapshot"})
+            if (res.get("data") or {}).get("hasFeature"):
+                return True, None
+            reason = "der Speicher des Gasts unterstützt keine Snapshots"
+            if inv.type == "lxc":  # the usual cause: a bind mount (host directory) cannot be snapshotted
+                cfg = await client.get_lxc_config(node.name, inv.vmid)
+                binds = [str(v).split(",")[0] for k, v in cfg.items()
+                         if re.fullmatch(r"mp\d+", k) and str(v).startswith("/")]
+                if binds:
+                    reason = "Bind-Mount " + ", ".join(binds) + " (Verzeichnis des Proxmox-Hosts) lässt keinen Snapshot zu"
+            return False, reason
+    except Exception as exc:
+        logger.info("Snapshot feature check for %s failed: %s", inv.name, exc)
+        return None, None
+
+
 async def create(node: ProxmoxNode, inv: Inventory, name: str) -> Tuple[bool, Optional[str]]:
     """Create the snapshot and wait for it. (True, None) or (False, reason)."""
     path = f"/api2/json/nodes/{node.name}/{_kind(inv)}/{inv.vmid}/snapshot"
@@ -64,6 +86,31 @@ async def create(node: ProxmoxNode, inv: Inventory, name: str) -> Tuple[bool, Op
             return True, None
     except Exception as exc:
         logger.warning("Snapshot of %s failed: %s", inv.name, exc)
+        return False, _reason(exc)
+
+
+BACKUP_KEY = "actions.backup_storage"
+BACKUP_TIMEOUT = 3600
+BACKUP_PREFIX = "vzdump:"  # stored in ActionRun.snapshot to tell a backup from a snapshot
+
+
+async def backup(node: ProxmoxNode, inv: Inventory, storage: Optional[str]) -> Tuple[bool, Optional[str]]:
+    """vzdump of one guest (for guests Proxmox cannot snapshot). ``storage`` empty = the default from
+    /etc/vzdump.conf; mode, compression etc. always come from there. ``remove=0``: the storage's prune
+    settings are not applied, so no existing backup (also none of yours) is deleted.
+    Needs VM.Backup and Datastore.AllocateSpace. (True, None) or (False, reason)."""
+    data = {"vmid": str(inv.vmid), "remove": "0", "notes-template": "Vigilance vor einer Änderung: {{guestname}}"}
+    if storage:
+        data["storage"] = storage
+    try:
+        async with ProxmoxClient(node) as client:
+            res = await client._request("POST", f"/api2/json/nodes/{node.name}/vzdump", data=data)
+            ok, status = await _wait(client, node.name, res.get("data") or "", BACKUP_TIMEOUT)
+            return (True, None) if ok else (False, status or "Sicherung fehlgeschlagen")
+    except Exception as exc:
+        logger.warning("Backup of %s failed: %s", inv.name, exc)
+        if getattr(exc, "status", None) == 403:
+            return False, "dem Proxmox-Token fehlen die Rechte VM.Backup und Datastore.AllocateSpace"
         return False, _reason(exc)
 
 

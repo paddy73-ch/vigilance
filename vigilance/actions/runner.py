@@ -25,7 +25,7 @@ import json
 import logging
 import uuid
 from datetime import datetime
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Set
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -413,9 +413,20 @@ async def preview(db: AsyncSession, inventories: List[Inventory], kind: str) -> 
         return p
 
     sem = asyncio.Semaphore(4)
+    by_id = {inv.id: inv for inv in inventories}
+    # loaded before the parallel part: the request's DB session must not be used by several tasks at once
+    nodes = {n.id: n for n in (await db.execute(select(ProxmoxNode))).scalars()}
+
+    async def snapshot_check(p):
+        inv = by_id.get(p["host_id"])
+        node = nodes.get(inv.proxmox_node_id) if inv else None
+        if p["host_id"] in targets and inv and node and inv.type in ("lxc", "qemu"):
+            from vigilance.actions import snapshots
+            p["snapshot_possible"], p["snapshot_reason"] = await snapshots.can_snapshot(node, inv)
 
     async def bounded(p):
         async with sem:
+            await snapshot_check(p)
             return await simulate(p)
 
     return list(await asyncio.gather(*(bounded(p) for p in plans)))
@@ -426,7 +437,7 @@ def is_busy() -> bool:
 
 
 async def start_batch(db: AsyncSession, inventories: List[Inventory], kind: str, user: Optional[str],
-                      snapshot: bool = False) -> str:
+                      snapshot: bool = False, no_snapshot: Optional[Set[int]] = None) -> str:
     """Create the runs and execute them in the background. Returns the batch id. With ``snapshot``,
     each container / VM gets a snapshot right before its commands run (not the Proxmox host)."""
     global _starting
@@ -446,7 +457,8 @@ async def start_batch(db: AsyncSession, inventories: List[Inventory], kind: str,
             db.add(ActionRun(batch_id=batch_id, inventory_id=inv.id, host_name=inv.name, kind=kind, status=status,
                              commands=json.dumps(p["commands"]), skipped=json.dumps(p["skipped"]),
                              output=note, created_by=user,
-                             snapshot_requested=bool(snapshot) and inv.type in ("lxc", "qemu")))
+                             snapshot_requested=bool(snapshot) and inv.type in ("lxc", "qemu")
+                             and inv.id not in (no_snapshot or set())))
         await db.commit()
         task = asyncio.create_task(_execute(batch_id), name=f"actions-{batch_id}")
         _tasks.add(task)
@@ -511,15 +523,24 @@ async def _execute_run(run_id: int) -> bool:
         if run.snapshot_requested:
             from vigilance.actions import snapshots
             node = await db.get(ProxmoxNode, inv.proxmox_node_id)
-            name = snapshots.snapshot_name()
-            ok, why = await snapshots.create(node, inv, name)
-            if not ok:  # no snapshot, no change
+            possible, why_not = await snapshots.can_snapshot(node, inv)
+            if possible is False:  # e.g. a bind mount: a backup (vzdump) instead
+                from vigilance.database import crud
+                storage = (await crud.get_setting(db, snapshots.BACKUP_KEY)) or None
+                ok, why = await snapshots.backup(node, inv, storage)
+                what, name = "Sicherung (vzdump)", snapshots.BACKUP_PREFIX + (storage or "Standardspeicher")
+                why = f"{why} (kein Snapshot möglich: {why_not})" if not ok else None
+            else:
+                name = snapshots.snapshot_name()
+                ok, why = await snapshots.create(node, inv, name)
+                what = "Snapshot"
+            if not ok:  # no snapshot / backup, no change
                 run.status = "failed"
-                run.output = f"Snapshot fehlgeschlagen: {why}. Auf diesem Host wurde nichts geändert."
+                run.output = f"{what} fehlgeschlagen: {why}. Auf diesem Host wurde nichts geändert."
                 run.finished_at = datetime.utcnow()
                 await db.commit()
                 return False
-            run.snapshot = name
+            run.snapshot = name[:64]
             await db.commit()
         try:
             target = await _ssh_target(db, inv)

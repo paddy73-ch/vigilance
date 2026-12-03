@@ -564,3 +564,21 @@ async def test_restriction_ssh_in_pct_container(client, any_engine, monkeypatch,
     rows = [r for r in (await client.get("/api/threats/restrictions")).json()["rows"] if r["port"] == "22"]
     assert len(rows) == 1 and rows[0]["ssh_off"] is ssh_off and not rows[0]["keep_open"]
     assert (rows[0]["sources"] == []) is ssh_off and ("pct" in rows[0]["why"]) is ssh_off
+
+
+@pytest.mark.asyncio
+async def test_action_preview_reports_backup_storage(client, monkeypatch):
+    from vigilance.actions import runner
+
+    async def fake_preview(db, invs, kind):
+        return []
+    monkeypatch.setattr(runner, "preview", fake_preview)
+    r = await client.post("/api/actions/preview", json={"kind": "ssh_off", "host_ids": [client.hosts["adguard"].id]},
+                          headers=AUTH)
+    assert r.status_code == 200 and "backup_storage" in r.json()
+    put = await client.put("/api/settings/backup-storage", json={"storage": "nfsDS716"}, headers=AUTH)
+    assert put.json()["storage"] == "nfsDS716"
+    r = await client.post("/api/actions/preview", json={"kind": "ssh_off", "host_ids": [client.hosts["adguard"].id]},
+                          headers=AUTH)
+    assert r.json()["backup_storage"] == "nfsDS716"
+    assert (await client.put("/api/settings/backup-storage", json={"storage": "a b;c"}, headers=AUTH)).status_code == 400

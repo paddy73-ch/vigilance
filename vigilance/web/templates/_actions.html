@@ -27,6 +27,7 @@
                   <div class="act-host-head">
                     <label class="check" x-show="runnable().length > 1"><input type="checkbox" :checked="!excluded.includes(h.host_id)" @change="toggleHost(h.host_id, $event.target.checked)" :aria-label="'Auf ' + h.host + ' ausführen'"></label>
                     <strong x-text="h.host"></strong> <span class="muted" x-text="changeText(h)"></span></div>
+                  <p class="note act-nosnap" x-show="noSnapshot(h)" x-text="backupText(h)"></p>
                   <details class="cmd-details" :open="h.commands.join('\n').split('\n').length <= 3">
                     <summary class="faint">Befehle anzeigen</summary>
                     <div class="cmd"><code x-text="h.commands.join('\n')"></code></div>
@@ -65,7 +66,7 @@
               </template>
               <template x-if="hasGuest()">
                 <div>
-                  <label class="switch-row"><span class="switch"><input type="checkbox" role="switch" x-model="snapshot"><span class="track"></span></span>
+                  <label class="switch-row"><span class="switch"><input type="checkbox" role="switch" x-model="snapshot" @change="snapshotChanged()"><span class="track"></span></span>
                     Vorher Snapshot anlegen</label>
                   <p class="faint" x-text="snapshot
                     ? 'Vigilance legt direkt vor der Änderung einen Snapshot vigilance-… an und ändert den Host nur, wenn das klappt. Pro Host bleibt der neueste; ältere Snapshots von Vigilance werden gelöscht, deine eigenen nicht. Zurück geht es in Proxmox mit „Rollback“.'
@@ -86,7 +87,7 @@
               <template x-for="r in runs" :key="r.id">
                 <tbody>
                   <tr>
-                    <td><span x-text="r.host"></span><div class="faint" x-show="r.snapshot" x-text="'Snapshot ' + r.snapshot"></div></td>
+                    <td><span x-text="r.host"></span><div class="faint" x-show="r.snapshot" x-text="(r.snapshot || '').startsWith('vzdump:') ? 'Sicherung auf ' + r.snapshot.slice(7) : 'Snapshot ' + r.snapshot"></div></td>
                     <td><span class="tag" :class="statusClass(r.status)" x-text="statusLabel(r.status)"></span></td>
                     <td class="right"><button class="btn btn-sm" x-show="r.output" @click="openLog[r.id] = !openLog[r.id]" x-text="openLog[r.id] ? 'Ausgabe schliessen' : 'Ausgabe'"></button></td>
                   </tr>

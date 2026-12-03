@@ -10,6 +10,7 @@ document.addEventListener("alpine:init", () => {
     phase: "preview", // preview | running | done
     busyEnd: null,
     excluded: [],
+    noSnap: [],
     kind: "suggested",
     hostIds: null,
     title: "",
@@ -30,6 +31,9 @@ document.addEventListener("alpine:init", () => {
       try {
         this.preview = await V.api("/api/actions/preview", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ kind: this.kind, host_ids: this.hostIds }) });
+        // hosts Proxmox cannot snapshot get a vzdump backup instead (see runner)
+        this.noSnap = this.preview.hosts.filter((h) => h.snapshot_possible === false).map((h) => h.host_id);
+        this.excluded = [];
       } catch (e) {
         if (e.cancelled) { this.visible = false; return; }
         this.error = "Vorschau nicht möglich: " + e.message;
@@ -66,6 +70,13 @@ document.addEventListener("alpine:init", () => {
     runnable() { return this.preview ? this.preview.hosts.filter((h) => !h.blocked && h.commands.length) : []; },
     // hosts the user unticked in the preview (only offered with more than one host)
     chosen() { return this.runnable().filter((h) => !this.excluded.includes(h.host_id)); },
+    snapshotChanged() {},
+    noSnapshot(h) { return this.snapshot && h.snapshot_possible === false; },
+    backupText(h) {
+      const where = this.preview && this.preview.backup_storage ? "auf " + this.preview.backup_storage : "auf den Standardspeicher aus /etc/vzdump.conf";
+      return "Kein Snapshot möglich: " + h.snapshot_reason + ". Vigilance legt stattdessen eine Sicherung mit vzdump an (" + where +
+        "); das dauert länger, je nach Modus hält Proxmox den Container dabei kurz an.";
+    },
     toggleHost(id, on) { this.excluded = on ? this.excluded.filter((x) => x !== id) : [...this.excluded, id]; },
     idle() { return this.preview ? this.preview.hosts.filter((h) => !h.blocked && !h.commands.length) : []; },
     blocked() { return this.preview ? this.preview.hosts.filter((h) => h.blocked) : []; },
