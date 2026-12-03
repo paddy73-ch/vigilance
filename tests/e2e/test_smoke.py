@@ -147,3 +147,29 @@ def test_hosts_table_sorts_by_column(server):
         assert page.locator("th[aria-sort='ascending'], th[aria-sort='descending']").count() == 0
         assert page.url.endswith("/hosts")
         browser.close()
+
+
+def test_busy_pointer_after_two_seconds(server):
+    playwright = pytest.importorskip("playwright.sync_api")
+    base, _ = server
+    with playwright.sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox"]}
+        if os.environ.get("VIGILANCE_E2E_CHROME"):
+            kwargs["executable_path"] = os.environ["VIGILANCE_E2E_CHROME"]
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page()
+        page.goto(base + "/")
+        page.wait_for_load_state("networkidle")
+        early, late, after, cursor = page.evaluate("""async () => {
+            const root = document.documentElement;
+            const done = V.busyStart();
+            await new Promise((r) => setTimeout(r, 500));
+            const early = root.classList.contains("busy");
+            await new Promise((r) => setTimeout(r, 1800));
+            const late = root.classList.contains("busy");
+            const cursor = getComputedStyle(document.body).cursor;
+            done();
+            return [early, late, root.classList.contains("busy"), cursor];
+        }""")
+        assert (early, late, after, cursor) == (False, True, False, "progress")
+        browser.close()

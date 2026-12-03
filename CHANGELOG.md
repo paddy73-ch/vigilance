@@ -12,6 +12,10 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   steht ein Knopf für alle Container im pct-Modus, in denen SSH lauscht. Er öffnet den bekannten
   Aktions-Dialog (mit Vorschau und optionalen Snapshots) für alle zusammen.
 
+- **Wartezeiger bei längeren Vorgängen:** Dauert etwas, das du angestossen hast, länger als 2 Sekunden
+  (Laden einer Seite, Speichern, eine laufende Aktion im Aktions-Dialog), zeigt der Mauszeiger „wird
+  bearbeitet“ (Pfeil mit Kreisel). Die Seite bleibt bedienbar; Hintergrund-Aktualisierungen ändern ihn nicht.
+
 ### Behoben
 - **Bedrohungs-Seite nach „SSH-Dienst abschalten“ veraltet:** Bisher zeigte sie den Port erst, wenn der
   anschliessende Scan aller Hosts den Container erreicht hatte (mehrere Minuten). Jetzt liest Vigilance die
