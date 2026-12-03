@@ -247,3 +247,32 @@ def test_overview_button_waits_for_next_scan(server):
         assert btn.is_disabled()
         assert page.get_by_text("wartet auf den nächsten Scan").count() >= 1
         browser.close()
+
+
+def test_back_to_overview_after_confirm(server):
+    """Started from the overview: confirming the last change in its trial period returns there."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    base, _ = server
+    with playwright.sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox"]}
+        if os.environ.get("VIGILANCE_E2E_CHROME"):
+            kwargs["executable_path"] = os.environ["VIGILANCE_E2E_CHROME"]
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1400, "height": 900})
+        state = {"pending": True}
+        change = {"id": 7, "inventory_id": 1, "host_name": "ct-a", "vmid": 110, "status": "pending",
+                  "plan": {"allow": []}, "created_at": "2026-12-03T17:00:00Z", "deadline_at": "2999-01-01T00:00:00Z"}
+
+        def changes(route):
+            route.fulfill(json={"changes": [change] if state["pending"] else []})
+
+        def confirm(route):
+            state["pending"] = False
+            route.fulfill(json={**change, "status": "confirmed"})
+        page.route("**/api/firewall/changes", changes)
+        page.route("**/api/firewall/changes/7/confirm", confirm)
+        page.goto(base + "/threats")
+        page.evaluate("sessionStorage.setItem('vigilance-return-overview', '1')")
+        page.get_by_role("button", name="Behalten").first.click()
+        page.wait_for_url(base + "/", timeout=8000)
+        browser.close()

@@ -1,4 +1,5 @@
 document.addEventListener("alpine:init", () => {
+  const RETURN_KEY = "vigilance-return-overview";
   const LEVEL_NAME = { acute: "Akut", high: "Hoch", medium: "Mittel", low: "Gering" };
   const EXP = {
     internet: "aus dem Internet erreichbar", network: "lauscht im Netz", local: "lauscht nur lokal", running: "geladen",
@@ -14,7 +15,7 @@ document.addEventListener("alpine:init", () => {
       if (t.title && t.title !== t.key) return t.title;
       return t.kev && t.kev.name ? t.kev.name : "";
     },
-    pending: [], now: Date.now(),
+    pending: [], now: Date.now(), fromOverview: false,
     rs: { rows: [], preview: null, busy: false, bodies: [] },
     async loadRestrictions() {
       try {
@@ -81,6 +82,10 @@ document.addEventListener("alpine:init", () => {
       V.toast(results.join(" · "));
       await this.loadPending();
       await this.loadRestrictions();
+      // started from the overview and something is in its trial period: back there once it is settled
+      if (this.fromOverview && this.pending.length) {
+        try { sessionStorage.setItem(RETURN_KEY, "1"); } catch (e) { /* no storage: no return */ }
+      }
     },
     fw: { host: null, proto: "", port: "", options: [], sources: [], custom: "", preview: null, busy: false },
     async init() {
@@ -90,6 +95,7 @@ document.addEventListener("alpine:init", () => {
       if (restrictAll) {
         // from the overview button "Ports einschränken": select every proposal and open the check at once
         history.replaceState(null, "", location.pathname + location.hash);
+        this.fromOverview = true;
         await this.loadRestrictions();
         this.rsCheckAll(true);
         if (this.rsChosen().length) this.rsPreview();
@@ -165,11 +171,22 @@ document.addEventListener("alpine:init", () => {
       catch (e) { V.toast(e.message, true); }
       await this.loadPending();
       this.loadRestrictions();
+      this.backToOverview();
     },
     async revertChange(c) {
       try { await V.api("/api/firewall/changes/" + c.id + "/revert", { method: "POST" }); V.toast("Zurückgenommen"); }
       catch (e) { V.toast(e.message, true); }
       await this.loadPending();
+      this.backToOverview();
+    },
+    // Came here from the overview button "Ports einschränken": once every change of the trial period is
+    // confirmed or taken back, go back to the overview.
+    backToOverview() {
+      let from = false;
+      try { from = sessionStorage.getItem(RETURN_KEY) === "1"; } catch (e) { /* no storage */ }
+      if (!from || this.pending.length) return;
+      try { sessionStorage.removeItem(RETURN_KEY); } catch (e) { /* ignore */ }
+      setTimeout(() => { location.href = "/"; }, 1200);  // let the toast be read
     },
     async load() {
       try {
