@@ -5,6 +5,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.31.1 – 2026-12-03
+
+### Neu
+- **Version und Änderungsprotokoll in der Oberfläche:** Unten auf jeder Seite steht die installierte Version;
+  der Link führt zur neuen Seite Verwaltung › Änderungsprotokoll, die diese Datei (`CHANGELOG.md`) anzeigt.
+
 ## 0.31.0 – 2026-12-03
 
 ### Neu

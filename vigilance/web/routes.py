@@ -14,6 +14,7 @@ template_dir = Path(__file__).parent / "templates"
 templates = Jinja2Templates(directory=str(template_dir))
 # Cache busting for /static: changes with every release
 templates.env.globals["asset_version"] = _app_version
+templates.env.globals["app_version"] = _app_version
 
 
 def _page(name: str):
@@ -31,19 +32,29 @@ router.add_api_route("/admin/sources", _page("admin_sources.html"), response_cla
 router.add_api_route("/admin/exceptions", _page("admin_exceptions.html"), response_class=HTMLResponse, include_in_schema=False)
 router.add_api_route("/admin/settings", _page("admin_settings.html"), response_class=HTMLResponse, include_in_schema=False)
 
-# docs/LIMITATIONS.md (repository root, copied into the image) rendered as a page
-LIMITATIONS_FILE = Path(__file__).resolve().parents[2] / "docs" / "LIMITATIONS.md"
+# docs/LIMITATIONS.md and CHANGELOG.md (repository root, copied into the image) rendered as pages
+ROOT = Path(__file__).resolve().parents[2]
+LIMITATIONS_FILE = ROOT / "docs" / "LIMITATIONS.md"
+CHANGELOG_FILE = ROOT / "CHANGELOG.md"
 
 
-def render_limitations() -> str:
+def _render_markdown(path: Path, label: str) -> str:
     from markdown_it import MarkdownIt
 
     try:
-        text = LIMITATIONS_FILE.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8")
     except OSError:
-        return "<p>docs/LIMITATIONS.md wurde nicht gefunden.</p>"
+        return f"<p>{label} wurde nicht gefunden.</p>"
     # html=False: raw HTML in the file is escaped, not rendered
     return MarkdownIt("commonmark", {"html": False}).enable("table").render(text)
+
+
+def render_limitations() -> str:
+    return _render_markdown(LIMITATIONS_FILE, "docs/LIMITATIONS.md")
+
+
+def render_changelog() -> str:
+    return _render_markdown(CHANGELOG_FILE, "CHANGELOG.md")
 
 
 async def limitations_page(request: Request, current_user: User = Depends(get_current_user_optional)):
@@ -51,6 +62,12 @@ async def limitations_page(request: Request, current_user: User = Depends(get_cu
                                       context={"request": request, "content": render_limitations()})
 
 
+async def changelog_page(request: Request, current_user: User = Depends(get_current_user_optional)):
+    return templates.TemplateResponse(request=request, name="admin_changelog.html",
+                                      context={"request": request, "content": render_changelog()})
+
+
+router.add_api_route("/admin/changelog", changelog_page, response_class=HTMLResponse, include_in_schema=False)
 router.add_api_route("/admin/limits", limitations_page, response_class=HTMLResponse, include_in_schema=False)
 router.add_api_route("/admin/actions", _page("admin_actions.html"), response_class=HTMLResponse, include_in_schema=False)
 router.add_api_route("/admin/firewall", _page("admin_firewall.html"), response_class=HTMLResponse, include_in_schema=False)

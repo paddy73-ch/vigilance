@@ -386,6 +386,8 @@ pre.log { margin: 0; padding: 10px 12px; max-height: 340px; overflow: auto; back
 @media (max-width: 700px) { .limits-link span { display: none; } .limits-link { padding: 7px; } }
 .page-foot { max-width: 1240px; margin: -40px auto 32px; padding: 0 24px; color: var(--muted); font-size: 14px; }
 .page-foot a { font-weight: 600; }
+.foot-version { margin-left: 16px; white-space: nowrap; }
+.foot-version a { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) { .page-foot { margin-bottom: 96px; } }
 
 .host-warn { padding: 12px 14px; border-radius: var(--radius); border: 1px solid var(--high); background: var(--high-soft); display: grid; gap: 10px; }

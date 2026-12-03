@@ -292,7 +292,7 @@ docker compose exec -u vigilance vigilance vigilance <command>
 - **Bedrohung** (`/threats`): the open vulnerabilities that are a real threat, in four levels (Akut, Hoch,
   Mittel, Gering), each with the reasons, the hosts and whether the package is in use there (listening
   on a port, loaded, not loaded), the advisory's workaround if it has one, and what to do next.
-- **Verwaltung** (`/admin/…`): Quellen (sources on/off), Ausnahmen, Aktionen (log), Einstellungen
+- **Verwaltung** (`/admin/…`): Quellen (sources on/off), Ausnahmen, Aktionen (log), Änderungsprotokoll (`CHANGELOG.md`; the footer of every page shows the installed version and links there), Einstellungen
   (schedule with the clock, API token, Gotify, access to the containers, SSH key) and Grenzen
   (limitations). „Behoben in 7 Tagen“ on the overview opens a log of all fixes.
 

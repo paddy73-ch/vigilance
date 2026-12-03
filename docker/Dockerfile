@@ -25,6 +25,7 @@ COPY pyproject.toml .
 COPY vigilance/ ./vigilance/
 COPY config/ ./config/
 COPY docs/ ./docs/
+COPY CHANGELOG.md .
 COPY alembic.ini .
 
 # Create data directory with correct ownership before switching user
