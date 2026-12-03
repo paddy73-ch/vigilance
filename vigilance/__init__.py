@@ -1,6 +1,6 @@
 """Vigilance - Self-hosted Security & Patch Monitoring for Proxmox"""
 
-__version__ = "0.34.4"
+__version__ = "0.34.5"
 __author__ = "Vigilance Team"
 __description__ = "Self-hosted Security & Patch Monitoring for Proxmox"
 

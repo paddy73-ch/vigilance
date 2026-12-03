@@ -35,6 +35,32 @@
           <button class="btn" @click="$dispatch('open-actions', { kind: 'full_upgrade', hostIds: [h.id], title: h.name })" x-text="h.type === 'node' ? 'dist-upgrade' : 'Vollständiges Upgrade'"></button>
         </div>
       </template>
+      <template x-if="fw">
+        <section class="panel panel-pad stack" id="firewall">
+          <div class="action-bar">
+            <div class="grow">
+              <h2>Firewall-Änderung durch Vigilance</h2>
+              <p class="muted" x-text="fwText(fw)"></p>
+              <p class="faint">Zurücknehmen stellt die Firewall dieses Gasts so her, wie sie vor der Änderung war. Ältere Änderungen stehen unter <a href="/admin/firewall">Verwaltung › Firewall-Änderungen</a>.</p>
+            </div>
+            <button class="btn btn-primary" x-show="fw.status === 'pending'" @click="fwConfirm()" :disabled="fwBusy">Behalten</button>
+            <button class="btn" @click="fwRevert()" :disabled="fwBusy">Zurücknehmen</button>
+          </div>
+        </section>
+      </template>
+      <template x-if="fwConflict">
+        <div class="dialog-scrim" @click.self="fwConflict = null" @keydown.escape.window="fwConflict = null">
+          <div class="dialog dialog-fw" role="dialog" aria-modal="true" aria-labelledby="hfwc-title">
+            <h2 id="hfwc-title" x-text="'#' + fw.id + ' auf ' + h.name + ': seither von Hand geändert'"></h2>
+            <ul class="threat-steps"><template x-for="d in fwConflict" :key="d"><li x-text="d"></li></template></ul>
+            <p>Vigilance kann nur seine eigenen Regeln entfernen und die Optionen und die Netzwerkkarte so lassen, wie sie jetzt sind.</p>
+            <div class="actions">
+              <button class="btn" @click="fwConflict = null">Abbrechen</button>
+              <button class="btn btn-primary" @click="fwRevert(true)">Nur die Regeln entfernen</button>
+            </div>
+          </div>
+        </div>
+      </template>
       <template x-if="h.ssh_server">
         <section class="panel panel-pad stack" id="ssh">
           <div class="action-bar">

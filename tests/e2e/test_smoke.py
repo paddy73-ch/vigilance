@@ -276,3 +276,30 @@ def test_back_to_overview_after_confirm(server):
         page.get_by_role("button", name="Behalten").first.click()
         page.wait_for_url(base + "/", timeout=8000)
         browser.close()
+
+
+def test_host_page_reverts_last_firewall_change(server):
+    playwright = pytest.importorskip("playwright.sync_api")
+    base, host_id = server
+    with playwright.sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox"]}
+        if os.environ.get("VIGILANCE_E2E_CHROME"):
+            kwargs["executable_path"] = os.environ["VIGILANCE_E2E_CHROME"]
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1400, "height": 900})
+        reverted = []
+        change = {"id": 22, "inventory_id": host_id, "host_name": "adguard", "status": "confirmed",
+                  "plan": {"allow": [{"proto": "tcp", "port": "8000", "sources": ["192.168.192.101"]}]},
+                  "created_at": "2026-12-03T12:56:25Z"}
+        page.route("**/api/firewall/changes", lambda r: r.fulfill(json={"changes": [] if reverted else [change]}))
+
+        def revert(route):
+            reverted.append(route.request.url)
+            route.fulfill(json={**change, "status": "reverted"})
+        page.route("**/api/firewall/changes/22/revert*", revert)
+        page.goto(base + f"/hosts/{host_id}")
+        page.get_by_text("tcp/8000 nur aus 192.168.192.101").wait_for(timeout=10000)
+        page.get_by_role("button", name="Zurücknehmen").click()
+        page.wait_for_timeout(1000)
+        assert reverted and page.get_by_text("Firewall-Änderung durch Vigilance").count() == 0
+        browser.close()
