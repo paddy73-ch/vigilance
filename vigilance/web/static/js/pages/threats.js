@@ -22,6 +22,17 @@ document.addEventListener("alpine:init", () => {
         this.rs.rows = d.rows.map((r) => ({ ...r, checked: false, src: r.sources.join(", ") }));
       } catch (e) { this.rs.rows = []; }
     },
+    rsSshHosts() { return [...new Set(this.rs.rows.filter((r) => r.ssh_off && !r.pending).map((r) => r.host.id))]; },
+    sshAllText() {
+      const n = this.rsSshHosts().length;
+      return "Vigilance braucht SSH in " + (n === 1 ? "diesem Container" : "diesen " + n + " Containern") +
+        " nicht (Zugang über pct). Abschalten stoppt den SSH-Dienst; vorher kannst du Snapshots anlegen lassen. Wer selbst per SSH hineingeht, lässt ihn an.";
+    },
+    async refreshAll() {
+      await this.load();
+      await this.loadPending();
+      await this.loadRestrictions();
+    },
     rsSummary() {
       const open = this.rs.rows.filter((r) => !r.keep_open);
       return V.plural(open.length, "Port", "Ports") + " ohne Einschränkung, davon " + open.filter((r) => r.internet).length + " aus dem Internet erreichbar";

@@ -99,7 +99,33 @@
     setTimeout(() => t.remove(), isError ? 7000 : 4000);
   }
 
+  // Busy pointer: anything the user started that takes longer than BUSY_AFTER ms shows the "progress"
+  // pointer (arrow with spinner; the page stays usable). A request counts as started by the user if it
+  // begins within USER_WINDOW ms of a click, key press or the page load; background polls do not.
+  const BUSY_AFTER = 2000;
+  const USER_WINDOW = 1000;
+  let busyCount = 0;
+  let lastInput = Date.now();
+  for (const ev of ["pointerdown", "keydown", "submit"]) {
+    window.addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true });
+  }
+  function busyStart() {
+    let shown = false;
+    const timer = setTimeout(() => { shown = true; if (busyCount++ === 0) document.documentElement.classList.add("busy"); }, BUSY_AFTER);
+    return () => {
+      clearTimeout(timer);
+      if (shown && --busyCount === 0) document.documentElement.classList.remove("busy");
+      shown = false;
+    };
+  }
+
   async function api(path, options) {
+    const byUser = !(options && options.quiet) && Date.now() - lastInput < USER_WINDOW;
+    const done = byUser ? busyStart() : () => {};
+    try { return await apiCall(path, options); } finally { done(); }
+  }
+
+  async function apiCall(path, options) {
     const resp = await fetch(path, options);
     let data = null;
     try { data = await resp.json(); } catch (e) {}
@@ -119,7 +145,7 @@
   const num = new Intl.NumberFormat("de-CH");
 
   const V = {
-    api, toast,
+    api, toast, busyStart,
     sevLabel: (s) => SEV_LABEL[s] || SEV_LABEL.NONE,
     n: (x) => num.format(x || 0),
     date(iso) { return iso ? dateFmt.format(new Date(iso)).replace(",", "") : "–"; },

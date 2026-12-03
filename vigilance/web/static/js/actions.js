@@ -8,6 +8,7 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("actionDialog", () => ({
     visible: false,
     phase: "preview", // preview | running | done
+    busyEnd: null,
     kind: "suggested",
     hostIds: null,
     title: "",
@@ -36,9 +37,11 @@ document.addEventListener("alpine:init", () => {
     close() {
       if (this.phase === "running") { V.toast("Die Aktion läuft im Hintergrund weiter. Verlauf unter Verwaltung, Aktionen."); }
       clearTimeout(this.timer);
+      this.endBusy();
       this.visible = false;
       if (this.phase !== "preview") window.dispatchEvent(new CustomEvent("vigilance-changed"));
     },
+    endBusy() { if (this.busyEnd) { this.busyEnd(); this.busyEnd = null; } },
     kindLabel() {
       if (this.kind === "full_upgrade" && this.hasNode()) return "dist-upgrade auf dem Proxmox-Host";
       return KIND_LABEL[this.kind];
@@ -81,6 +84,7 @@ document.addEventListener("alpine:init", () => {
                                  snapshot: this.snapshot }) });
         this.batchId = r.batch_id;
         this.phase = "running";
+        this.busyEnd = V.busyStart();  // busy pointer while the hosts are changed (after 2 s)
         this.poll();
       } catch (e) {
         if (!e.cancelled) this.error = "Nicht gestartet: " + e.message;
@@ -91,7 +95,7 @@ document.addEventListener("alpine:init", () => {
         const r = await V.api("/api/actions?batch_id=" + encodeURIComponent(this.batchId));
         this.runs = r.runs;
         const active = r.runs.some((x) => x.status === "queued" || x.status === "running");
-        if (!active) { this.phase = "done"; return; }
+        if (!active) { this.phase = "done"; this.endBusy(); return; }
       } catch (e) { /* keep polling */ }
       this.timer = setTimeout(() => this.poll(), 2500);
     },

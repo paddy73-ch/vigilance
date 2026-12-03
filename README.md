@@ -433,7 +433,9 @@ what `apt-get -s` says would change.
   exec`. The action runs `systemctl disable --now` for `ssh.socket` and `ssh.service` (whichever exists
   and is enabled or active), notes them in `/var/lib/vigilance/ssh-units` and checks that port 22 no
   longer listens. "Einschalten" enables the noted units again. The package stays installed, so apt
-  updates keep working; you still get in with `pct enter <id>` on the Proxmox host.
+  updates keep working; you still get in with `pct enter <id>` on the Proxmox host. On the threat page, "Ports ohne
+  Einschränkung" offers the action for all such containers at once; right after it Vigilance reads the
+  container's listening ports again.
 
 Containers (through `pct exec` or by SSH) and VMs switched on for scanning are changed as root. "All" on
 the Hosts page means all running containers and those VMs, never the Proxmox host. With "Vorher Snapshot

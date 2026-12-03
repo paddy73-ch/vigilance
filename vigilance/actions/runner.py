@@ -538,7 +538,30 @@ async def _execute_run(run_id: int) -> bool:
             run.status, run.output = "failed", f"{type(exc).__name__}: {exc}"
         run.finished_at = datetime.utcnow()
         await db.commit()
+        if changed and run.kind in SSH_KINDS:
+            await refresh_exposure(db, inv)
         return changed
+
+
+async def refresh_exposure(db: AsyncSession, inv: Inventory) -> bool:
+    """Read the listening ports of one host again right away, so the threat page shows the result of
+    an SSH action without waiting for the scan of all hosts (that takes minutes)."""
+    from vigilance.discovery.exposure import check_exposure
+    try:
+        t = await _ssh_target(db, inv)
+        exposure = await asyncio.to_thread(
+            asyncio.run, check_exposure(t["host"], t["port"], t["user"], t["key_path"], t["known_hosts"]))
+        if not exposure:
+            return False
+        await db.refresh(inv)
+        data = json.loads(inv.removal_check or "{}") or {}
+        data["exposure"] = exposure
+        inv.removal_check = json.dumps(data)
+        await db.commit()
+        return True
+    except Exception as exc:  # the scan after the batch catches up
+        logger.warning("Exposure refresh on %s failed: %s", inv.name, exc)
+        return False
 
 
 async def mark_interrupted(db: AsyncSession) -> int:
