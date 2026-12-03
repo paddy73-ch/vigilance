@@ -5,6 +5,13 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.4 – 2026-12-03
+
+### Geändert
+- **„Ports einschränken“ aus der Übersicht führt zurück:** Wurden die Einschränkungen gesetzt, springt Vigilance
+  zurück in die Übersicht, sobald jede Änderung der Probezeit bestätigt („Behalten“) oder zurückgenommen ist.
+  Bricht man die Prüfung ab, bleibt man auf der Seite Bedrohung, um die Auswahl anzupassen.
+
 ## 0.34.3 – 2026-12-03
 
 ### Geändert
