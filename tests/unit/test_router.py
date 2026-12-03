@@ -89,3 +89,17 @@ def test_upnp_per_wan_and_dedupe():
     assert r["upnp"]["enabled"] is False  # global upnp_enable=1 is a leftover
     assert [x["port"] for x in r["exposed"]].count("51821") == 1  # IPv4 and IPv6 listed once
     assert parse(SAMPLE.replace("upnp_enable=1", "upnp_enable=0") + "@upnpd 1\n")["upnp"]["enabled"] is True
+
+
+def test_open_from_internet_lists_forwards_and_router_services():
+    from vigilance.discovery.router import open_from_internet
+    state = {"supported": True, "wireguard": {"enabled": True, "port": "51821"},
+             "exposed": [{"proto": "udp", "port": "51821", "process": "-", "address": "0.0.0.0"}],
+             "forwards": [{"proto": "udp", "port": "51821", "target": "192.168.192.1"},
+                          {"proto": "udp", "port": "51822", "target": "192.168.192.102"},
+                          {"proto": "tcp", "port": "80", "target": "192.168.192.101"},
+                          {"proto": "tcp", "port": "443", "target": "192.168.192.101:443"}]}
+    names = {"192.168.192.101": "entry-stack", "192.168.192.102": "wireguard"}
+    got = [(o["proto"], o["port"], o["target"], o["name"]) for o in open_from_internet(state, "192.168.192.1", names)]
+    assert got == [("tcp", "80", "192.168.192.101", "entry-stack"), ("tcp", "443", "192.168.192.101", "entry-stack"),
+                   ("udp", "51821", "Router", "WireGuard-Server des Routers"), ("udp", "51822", "192.168.192.102", "wireguard")]

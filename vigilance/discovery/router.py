@@ -12,7 +12,7 @@ import json
 import logging
 import re
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import httpx
 
@@ -110,6 +110,37 @@ def parse(output: str) -> dict:
         "wireguard": {"enabled": nv.get("wgs_enable") == "1", "port": nv.get("wgs_port")},
         "forwards": nat, "wan_services": on_wan, "exposed": exposed,
     }
+
+
+def open_from_internet(state: dict, router_ip: Optional[str], names: Dict[str, str]) -> List[dict]:
+    """Everything reachable from the internet through the router: its port forwards (to the router itself
+    or to a host in the LAN) and the router's own services its firewall lets in. One entry per proto/port."""
+    out, seen = [], set()
+    services = {(x["proto"].rstrip("6"), str(x["port"])): x for x in state.get("exposed") or []}
+    wg = (state.get("wireguard") or {})
+    for f in state.get("forwards") or []:
+        proto, port = f["proto"].lower().rstrip("6"), str(f["port"])
+        target = str(f["target"]).split(":")[0]  # --to-destination may carry a port
+        key = (proto, port)
+        if key in seen:
+            continue
+        seen.add(key)
+        on_router = bool(router_ip) and target == router_ip
+        what = None
+        if on_router and wg.get("enabled") and port == str(wg.get("port")) and proto == "udp":
+            what = "WireGuard-Server des Routers"
+        elif on_router and key in services:
+            what = services[key].get("process")
+        out.append({"proto": proto, "port": port, "target": "Router" if on_router else target,
+                    "name": what if on_router else names.get(target), "via": "Weiterleitung"})
+    for key, x in services.items():
+        if key in seen:
+            continue
+        seen.add(key)
+        what = ("WireGuard-Server des Routers" if wg.get("enabled") and key == ("udp", str(wg.get("port")))
+                else x.get("process"))
+        out.append({"proto": key[0], "port": key[1], "target": "Router", "name": what, "via": "Dienst des Routers"})
+    return sorted(out, key=lambda e: (e["proto"], int(e["port"]) if e["port"].isdigit() else 0, e["port"]))
 
 
 def _ports(rule: str) -> List[str]:

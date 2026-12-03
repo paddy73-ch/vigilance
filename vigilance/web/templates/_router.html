@@ -18,10 +18,14 @@
           <li x-show="s.wireguard.enabled" x-text="'WireGuard-Server auf UDP ' + s.wireguard.port"></li>
           <li x-text="'Weiterleitungen: ' + (s.forwards.length ? s.forwards.map((f) => f.proto + '/' + f.port + ' → ' + f.target).join(', ') : 'keine')"></li>
         </ul>
-        <div x-show="s.exposed.length">
-          <h4>Dienste des Routers, die aus dem Internet erreichbar sind</h4>
-          <p class="faint" x-text="s.firewall.enabled ? 'Die Firewall des Routers lässt diese Ports von aussen zu.' : 'Die Firewall des Routers ist aus; diese Dienste lauschen auf allen Adressen oder der öffentlichen Adresse.'"></p>
-          <ul class="router-svc"><template x-for="x in s.exposed" :key="x.proto + x.local"><li><span class="pkg" x-text="x.proto.replace('6', '') + '/' + x.port"></span> <span x-text="svcName(x)"></span> <span class="faint" x-text="x.address === '0.0.0.0' || x.address === '::' || x.address === ':::' ? 'alle Adressen' : 'öffentliche Adresse'"></span></li></template></ul>
+        <div x-show="(r.open || []).length">
+          <h4>Aus dem Internet erreichbar</h4>
+          <p class="faint" x-text="openNote()"></p>
+          <ul class="router-svc"><template x-for="o in r.open" :key="o.proto + o.port"><li>
+            <span class="pkg" x-text="o.proto + '/' + o.port"></span>
+            <span x-text="'→ ' + o.target + (o.name ? ' (' + o.name + ')' : '')"></span>
+            <span class="faint" x-text="o.via"></span>
+          </li></template></ul>
         </div>
         <div>
           <h4>Lücken der Firmware (NVD)</h4>
