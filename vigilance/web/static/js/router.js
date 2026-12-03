@@ -13,6 +13,12 @@ document.addEventListener("alpine:init", () => {
       if (x.process === "charon") return "IPsec-VPN (charon, z. B. Instant Guard)";
       return x.process;
     },
+    openNote() {
+      const s = this.s;
+      return (s.firewall.enabled ? "Weiterleitungen des Routers und Dienste des Routers, die seine Firewall von aussen zulässt."
+        : "Die Firewall des Routers ist aus: Weiterleitungen und alle Dienste des Routers auf allen oder der öffentlichen Adresse.")
+        + " Hinter einer Weiterleitung entscheidet die Firewall des Ziels, was ankommt.";
+    },
     checkedText() { return this.s && this.s.checked_at ? "geprüft " + V.ago(this.s.checked_at) : "noch nicht geprüft"; },
     sshText() {
       const s = this.s;
@@ -26,7 +32,7 @@ document.addEventListener("alpine:init", () => {
     },
     async checkNow() {
       this.busy = true;
-      try { const res = await V.api("/api/router/check", { method: "POST" }); this.r.state = res.state; }
+      try { const res = await V.api("/api/router/check", { method: "POST" }); this.r.state = res.state; this.r.open = res.open; }
       catch (e) { V.toast(e.message, true); }
       this.busy = false;
     },

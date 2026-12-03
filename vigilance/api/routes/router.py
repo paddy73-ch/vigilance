@@ -37,7 +37,18 @@ async def get_router(db: AsyncSession = Depends(get_db), _: Optional[User] = Dep
         state = json.loads(raw) if raw else None
     except ValueError:
         state = None
-    return {"config": await _config(db), "state": state}
+    cfg = await _config(db)
+    return {"config": cfg, "state": state, "open": await _open(db, state, cfg)}
+
+
+async def _open(db, state: Optional[dict], cfg: dict) -> list:
+    """Ports reachable from the internet (forwards and the router's own services), with host names."""
+    if not state or not state.get("supported"):
+        return []
+    from sqlalchemy import select
+    from vigilance.database.models import Inventory
+    names = {ip: n for ip, n in (await db.execute(select(Inventory.ip_address, Inventory.name))).all() if ip}
+    return rt.open_from_internet(state, cfg.get("host") or None, names)
 
 
 @router.put("/router/config")
@@ -62,4 +73,4 @@ async def check_router(db: AsyncSession = Depends(get_db), _: User = Depends(req
     state = await rt.refresh(db)
     if state.get("configured") is False:
         raise HTTPException(status_code=400, detail="Router nicht eingerichtet")
-    return {"state": state}
+    return {"state": state, "open": await _open(db, state, await _config(db))}

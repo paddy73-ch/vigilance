@@ -5,6 +5,14 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.6 – 2026-12-04
+
+### Behoben
+- **Router: unvollständige Liste der von aussen erreichbaren Ports:** Das Feld zeigte nur die Dienste des
+  Routers selbst (bei dir udp/51821), nicht die Weiterleitungen an Hosts im LAN. Es heisst jetzt „Aus dem
+  Internet erreichbar“ und nennt alle: Weiterleitungen mit Ziel und Hostname (z. B. tcp/80 und tcp/443 →
+  entry-stack, udp/51822 → wireguard) und die Dienste des Routers (udp/51821 WireGuard-Server), je einmal.
+
 ## 0.34.5 – 2026-12-03
 
 ### Neu
