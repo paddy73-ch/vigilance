@@ -38,3 +38,15 @@ async def test_legacy_cve_link_keeps_its_query():
         assert r.status_code == 301 and r.headers["location"] == "/vulnerabilities?view=cve&cve_id=DEBIAN-CVE-2026-1"
         r = await c.get("/findings?status=fixed", follow_redirects=False)
         assert r.headers["location"] == "/vulnerabilities?status=fixed"
+
+
+@pytest.mark.asyncio
+async def test_changelog_page_and_version_in_footer():
+    from vigilance import __version__
+    from vigilance.web.routes import CHANGELOG_FILE, render_changelog
+    assert CHANGELOG_FILE.exists() and f"<h2>{__version__}" in render_changelog()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        r = await c.get("/admin/changelog")
+        home = await c.get("/admin/limits")
+    assert r.status_code == 200 and f"Version <strong>{__version__}</strong>" in r.text
+    assert f"Version {__version__}</a>" in home.text and 'href="/admin/changelog"' in home.text

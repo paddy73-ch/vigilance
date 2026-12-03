@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "_admin_tabs.html" %}
+<section class="panel panel-pad">
+  <p class="faint mb-10">Installiert ist Version <strong>{{ app_version }}</strong>. Inhalt von <code>CHANGELOG.md</code> im Repository.</p>
+  <article class="prose">{{ content|safe }}</article>
+</section>
+{% endblock %}
