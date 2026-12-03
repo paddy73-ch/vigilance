@@ -18,6 +18,10 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ### Behoben
 - **„2 per Update auf 0 Hosts“:** Die Zahl der Befunde zählte gestoppte Hosts mit, die Zahl der Hosts nicht.
   Jetzt zählen beide gleich, und gestoppte Hosts werden genannt („gestoppt: netalertx“).
+- **Gestoppte Hosts: falsche Meldung „Der Fix ist nicht in den Paketquellen“:** Die Paketlisten eines
+  gestoppten Hosts stammen vom letzten Scan, als er lief. Vigilance wertet sie nicht mehr aus, sondern
+  schreibt „Gestoppt: netalertx. Ob der Fix dort in den Paketquellen ist, prüft der nächste Scan, sobald der
+  Host läuft.“
 
 ## 0.33.3 – 2026-12-03
 
