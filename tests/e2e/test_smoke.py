@@ -222,3 +222,28 @@ def test_restrict_all_from_overview_opens_check(server):
         assert previews, "the check was not started"
         assert "restrict=all" not in page.url  # no second start on reload
         browser.close()
+
+
+def test_overview_button_waits_for_next_scan(server):
+    """After an action the button stays grey until a scan has finished after it."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    base, _ = server
+    with playwright.sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox"]}
+        if os.environ.get("VIGILANCE_E2E_CHROME"):
+            kwargs["executable_path"] = os.environ["VIGILANCE_E2E_CHROME"]
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1400, "height": 900})
+        page.route("**/api/threats/restrictions", lambda route: route.fulfill(json={"zoraxy_ip": None, "rows": [
+            {"host": {"id": 1, "name": "ct-a", "ip": "192.0.2.10", "type": "lxc", "vmid": 110}, "proto": "tcp",
+             "port": "22", "process": "systemd", "scope": "all", "docker": False, "state": "open", "internet": False,
+             "sources": [], "why": "x", "keep_open": False, "pending": False, "ssh_off": True}]}))
+        page.route("**/api/actions?limit=100", lambda route: route.fulfill(json={"busy": False, "runs": [
+            {"id": 9, "kind": "ssh_off", "status": "ok", "created_at": "2999-01-01T00:00:00Z"}]}))
+        page.goto(base + "/")
+        btn = page.get_by_role("button", name="SSH-Dienst abschalten")
+        btn.wait_for(timeout=10000)
+        page.wait_for_timeout(1000)
+        assert btn.is_disabled()
+        assert page.get_by_text("wartet auf den nächsten Scan").count() >= 1
+        browser.close()

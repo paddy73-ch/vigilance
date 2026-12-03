@@ -5,6 +5,14 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.3 – 2026-12-03
+
+### Geändert
+- **Übersicht: Knöpfe warten auf den nächsten Scan:** Nach „Ports einschränken“, „SSH-Dienst abschalten“,
+  „Kernel entfernen“ oder „Vorschläge umsetzen“ bleibt der Knopf ausgegraut („erledigt, wartet auf den
+  nächsten Scan“), bis ein Scan fertig ist, der nach der Änderung begonnen hat. Vorher zeigen die Zahlen noch
+  den alten Stand. Fehlgeschlagene Läufe, bei denen nichts geändert wurde, sperren nichts.
+
 ## 0.34.2 – 2026-12-03
 
 ### Geändert
