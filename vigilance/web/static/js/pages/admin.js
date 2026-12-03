@@ -273,6 +273,17 @@ document.addEventListener("alpine:init", () => {
       } catch (e) { V.toast("Einstellungen nicht geladen: " + e.message, true); }
       this.loadForwards();
       this.loadRouter();
+      try { this.backupStorage = (await V.api("/api/settings/backup-storage")).storage; } catch (e) { /* Feld bleibt leer */ }
+    },
+    backupStorage: "", savingBackup: false,
+    async saveBackupStorage() {
+      this.savingBackup = true;
+      try {
+        this.backupStorage = (await V.api("/api/settings/backup-storage", { method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ storage: this.backupStorage }) })).storage;
+        V.toast(this.backupStorage ? "Sicherungen gehen auf " + this.backupStorage + "." : "Sicherungen gehen auf den Standardspeicher aus /etc/vzdump.conf.");
+      } catch (e) { if (!e.cancelled) V.toast("Nicht gespeichert: " + e.message, true); }
+      finally { this.savingBackup = false; }
     },
     tokenText() {
       const t = this.token;

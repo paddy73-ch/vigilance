@@ -31,9 +31,9 @@ document.addEventListener("alpine:init", () => {
       try {
         this.preview = await V.api("/api/actions/preview", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ kind: this.kind, host_ids: this.hostIds }) });
-        // hosts Proxmox cannot snapshot start unticked: they would fail with "Vorher Snapshot anlegen"
+        // hosts Proxmox cannot snapshot get a vzdump backup instead (see runner)
         this.noSnap = this.preview.hosts.filter((h) => h.snapshot_possible === false).map((h) => h.host_id);
-        this.excluded = this.snapshot ? [...this.noSnap] : [];
+        this.excluded = [];
       } catch (e) {
         if (e.cancelled) { this.visible = false; return; }
         this.error = "Vorschau nicht möglich: " + e.message;
@@ -70,10 +70,13 @@ document.addEventListener("alpine:init", () => {
     runnable() { return this.preview ? this.preview.hosts.filter((h) => !h.blocked && h.commands.length) : []; },
     // hosts the user unticked in the preview (only offered with more than one host)
     chosen() { return this.runnable().filter((h) => !this.excluded.includes(h.host_id)); },
-    snapshotChanged() {  // without snapshots the hosts that cannot have one are fine again
-      this.excluded = this.snapshot ? [...new Set([...this.excluded, ...this.noSnap])] : this.excluded.filter((id) => !this.noSnap.includes(id));
-    },
+    snapshotChanged() {},
     noSnapshot(h) { return this.snapshot && h.snapshot_possible === false; },
+    backupText(h) {
+      const where = this.preview && this.preview.backup_storage ? "auf " + this.preview.backup_storage : "auf den Standardspeicher aus /etc/vzdump.conf";
+      return "Kein Snapshot möglich: " + h.snapshot_reason + ". Vigilance legt stattdessen eine Sicherung mit vzdump an (" + where +
+        "); das dauert länger, je nach Modus hält Proxmox den Container dabei kurz an.";
+    },
     toggleHost(id, on) { this.excluded = on ? this.excluded.filter((x) => x !== id) : [...this.excluded, id]; },
     idle() { return this.preview ? this.preview.hosts.filter((h) => !h.blocked && !h.commands.length) : []; },
     blocked() { return this.preview ? this.preview.hosts.filter((h) => h.blocked) : []; },
@@ -93,8 +96,7 @@ document.addEventListener("alpine:init", () => {
       try {
         const r = await V.api("/api/actions", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ kind: this.kind, host_ids: this.chosen().map((h) => h.host_id), confirm_host: this.confirmHost,
-                                 snapshot: this.snapshot,
-                                 no_snapshot_ids: this.chosen().filter((h) => h.snapshot_possible === false).map((h) => h.host_id) }) });
+                                 snapshot: this.snapshot }) });
         this.batchId = r.batch_id;
         this.phase = "running";
         this.busyEnd = V.busyStart();  // busy pointer while the hosts are changed (after 2 s)

@@ -89,6 +89,31 @@ async def create(node: ProxmoxNode, inv: Inventory, name: str) -> Tuple[bool, Op
         return False, _reason(exc)
 
 
+BACKUP_KEY = "actions.backup_storage"
+BACKUP_TIMEOUT = 3600
+BACKUP_PREFIX = "vzdump:"  # stored in ActionRun.snapshot to tell a backup from a snapshot
+
+
+async def backup(node: ProxmoxNode, inv: Inventory, storage: Optional[str]) -> Tuple[bool, Optional[str]]:
+    """vzdump of one guest (for guests Proxmox cannot snapshot). ``storage`` empty = the default from
+    /etc/vzdump.conf; mode, compression etc. always come from there. ``remove=0``: the storage's prune
+    settings are not applied, so no existing backup (also none of yours) is deleted.
+    Needs VM.Backup and Datastore.AllocateSpace. (True, None) or (False, reason)."""
+    data = {"vmid": str(inv.vmid), "remove": "0", "notes-template": "Vigilance vor einer Änderung: {{guestname}}"}
+    if storage:
+        data["storage"] = storage
+    try:
+        async with ProxmoxClient(node) as client:
+            res = await client._request("POST", f"/api2/json/nodes/{node.name}/vzdump", data=data)
+            ok, status = await _wait(client, node.name, res.get("data") or "", BACKUP_TIMEOUT)
+            return (True, None) if ok else (False, status or "Sicherung fehlgeschlagen")
+    except Exception as exc:
+        logger.warning("Backup of %s failed: %s", inv.name, exc)
+        if getattr(exc, "status", None) == 403:
+            return False, "dem Proxmox-Token fehlen die Rechte VM.Backup und Datastore.AllocateSpace"
+        return False, _reason(exc)
+
+
 async def _prune(client: ProxmoxClient, node: str, inv: Inventory, keep: str) -> List[str]:
     """Delete Vigilance's older snapshots of this guest. Failures are logged, not fatal."""
     base = f"/api2/json/nodes/{node}/{_kind(inv)}/{inv.vmid}/snapshot"

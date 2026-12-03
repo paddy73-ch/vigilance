@@ -25,10 +25,9 @@
               <template x-for="h in runnable()" :key="h.host_id">
                 <div class="act-host">
                   <div class="act-host-head">
-                    <label class="check" x-show="runnable().length > 1 || noSnapshot(h)"><input type="checkbox" :checked="!excluded.includes(h.host_id)" @change="toggleHost(h.host_id, $event.target.checked)" :aria-label="'Auf ' + h.host + ' ausführen'"></label>
+                    <label class="check" x-show="runnable().length > 1"><input type="checkbox" :checked="!excluded.includes(h.host_id)" @change="toggleHost(h.host_id, $event.target.checked)" :aria-label="'Auf ' + h.host + ' ausführen'"></label>
                     <strong x-text="h.host"></strong> <span class="muted" x-text="changeText(h)"></span></div>
-                  <p class="note act-nosnap" x-show="noSnapshot(h)"
-                     x-text="'Kein Snapshot möglich: ' + h.snapshot_reason + '. Darum nicht angehakt; anhaken, um ' + h.host + ' ohne Snapshot zu ändern.'"></p>
+                  <p class="note act-nosnap" x-show="noSnapshot(h)" x-text="backupText(h)"></p>
                   <details class="cmd-details" :open="h.commands.join('\n').split('\n').length <= 3">
                     <summary class="faint">Befehle anzeigen</summary>
                     <div class="cmd"><code x-text="h.commands.join('\n')"></code></div>
@@ -88,7 +87,7 @@
               <template x-for="r in runs" :key="r.id">
                 <tbody>
                   <tr>
-                    <td><span x-text="r.host"></span><div class="faint" x-show="r.snapshot" x-text="'Snapshot ' + r.snapshot"></div></td>
+                    <td><span x-text="r.host"></span><div class="faint" x-show="r.snapshot" x-text="r.snapshot.startsWith('vzdump:') ? 'Sicherung auf ' + r.snapshot.slice(7) : 'Snapshot ' + r.snapshot"></div></td>
                     <td><span class="tag" :class="statusClass(r.status)" x-text="statusLabel(r.status)"></span></td>
                     <td class="right"><button class="btn btn-sm" x-show="r.output" @click="openLog[r.id] = !openLog[r.id]" x-text="openLog[r.id] ? 'Ausgabe schliessen' : 'Ausgabe'"></button></td>
                   </tr>

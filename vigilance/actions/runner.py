@@ -523,15 +523,24 @@ async def _execute_run(run_id: int) -> bool:
         if run.snapshot_requested:
             from vigilance.actions import snapshots
             node = await db.get(ProxmoxNode, inv.proxmox_node_id)
-            name = snapshots.snapshot_name()
-            ok, why = await snapshots.create(node, inv, name)
-            if not ok:  # no snapshot, no change
+            possible, why_not = await snapshots.can_snapshot(node, inv)
+            if possible is False:  # e.g. a bind mount: a backup (vzdump) instead
+                from vigilance.database import crud
+                storage = (await crud.get_setting(db, snapshots.BACKUP_KEY)) or None
+                ok, why = await snapshots.backup(node, inv, storage)
+                what, name = "Sicherung (vzdump)", snapshots.BACKUP_PREFIX + (storage or "Standardspeicher")
+                why = f"{why} (kein Snapshot möglich: {why_not})" if not ok else None
+            else:
+                name = snapshots.snapshot_name()
+                ok, why = await snapshots.create(node, inv, name)
+                what = "Snapshot"
+            if not ok:  # no snapshot / backup, no change
                 run.status = "failed"
-                run.output = f"Snapshot fehlgeschlagen: {why}. Auf diesem Host wurde nichts geändert."
+                run.output = f"{what} fehlgeschlagen: {why}. Auf diesem Host wurde nichts geändert."
                 run.finished_at = datetime.utcnow()
                 await db.commit()
                 return False
-            run.snapshot = name
+            run.snapshot = name[:64]
             await db.commit()
         try:
             target = await _ssh_target(db, inv)

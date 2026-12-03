@@ -69,3 +69,79 @@ async def test_start_batch_without_snapshot_for_some(db_session, monkeypatch):
     runs = {r.host_name: r.snapshot_requested for r in (await db_session.execute(
         select(ActionRun).where(ActionRun.batch_id == batch))).scalars()}
     assert runs == {"a": True, "b": False}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("storage", ["nfsDS716", None])
+async def test_backup_uses_vzdump_without_pruning(monkeypatch, storage):
+    class C(FakeClient):
+        async def _request(self, method, path, **kw):
+            self.calls.append((method, path, kw))
+            return {"data": "UPID:pve:1"}
+    client = C(0, {})
+
+    async def done(c, node, upid, timeout=0):
+        return True, "OK"
+    monkeypatch.setattr(snapshots, "ProxmoxClient", lambda node: client)
+    monkeypatch.setattr(snapshots, "_wait", done)
+    ok, why = await snapshots.backup(SimpleNamespace(name="pve"), SimpleNamespace(type="lxc", vmid=101, name="e"), storage)
+    method, path, kw = client.calls[0]
+    assert ok and why is None and method == "POST" and path.endswith("/nodes/pve/vzdump")
+    assert kw["data"]["vmid"] == "101" and kw["data"]["remove"] == "0"
+    assert kw["data"].get("storage") == storage
+
+
+@pytest.mark.asyncio
+async def test_run_falls_back_to_vzdump(db_session, monkeypatch):
+    import json as _json
+    from vigilance.actions import runner
+    from vigilance.database import crud
+    from vigilance.database.models import ActionRun
+    node = await crud.create_proxmox_node(db_session, name="pve-b", url="x", token_id="t", token_secret="s")
+    inv = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=101, name="entry-stack", type="lxc", status="running")
+    await crud.set_setting(db_session, snapshots.BACKUP_KEY, "nfsDS716", "x")
+    run = ActionRun(batch_id="b", inventory_id=inv.id, host_name=inv.name, kind="ssh_off", status="queued",
+                    commands=_json.dumps(["true"]), skipped="[]", snapshot_requested=True)
+    db_session.add(run)
+    await db_session.commit()
+    calls = []
+
+    async def cannot(node, inv):
+        return False, "Bind-Mount /x"
+
+    async def fake_backup(node, inv, storage):
+        calls.append(storage)
+        return True, None
+
+    async def no_snapshot(*a):
+        raise AssertionError("no snapshot expected")
+
+    class Res:
+        stdout, stderr, exit_code = "ok", "", 0
+
+    async def fake_run(target, body, timeout):
+        return Res()
+
+    async def target(db, i):
+        return {}
+
+    async def refresh(db, i):
+        return True
+    monkeypatch.setattr(snapshots, "can_snapshot", cannot)
+    monkeypatch.setattr(snapshots, "backup", fake_backup)
+    monkeypatch.setattr(snapshots, "create", no_snapshot)
+    monkeypatch.setattr(runner, "_run", fake_run)
+    monkeypatch.setattr(runner, "_ssh_target", target)
+    monkeypatch.setattr(runner, "refresh_exposure", refresh)
+    monkeypatch.setattr(runner, "blocked_reason", lambda inv, kind: None)
+
+    from contextlib import asynccontextmanager
+    from vigilance.database import base
+
+    @asynccontextmanager
+    async def same_session():
+        yield db_session
+    monkeypatch.setattr(base, "async_session_maker", same_session)
+    assert await runner._execute_run(run.id)
+    await db_session.refresh(run)
+    assert calls == ["nfsDS716"] and run.status == "ok" and run.snapshot == "vzdump:nfsDS716"

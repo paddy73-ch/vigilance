@@ -9,10 +9,14 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ### Behoben
 - **„Snapshot fehlgeschlagen: snapshot feature is not available“ erst beim Ausführen:** Die Vorschau fragt
-  Proxmox jetzt für jeden Container und jede VM, ob ein Snapshot möglich ist (nur lesend). Wenn nicht, steht
-  der Grund beim Host (z. B. ein Bind-Mount, also ein Verzeichnis des Proxmox-Hosts im Container), und der
-  Host ist nicht angehakt. Hakt man ihn an, wird er ohne Snapshot geändert; die anderen behalten ihren
-  Snapshot. Ohne „Vorher Snapshot anlegen“ sind solche Hosts normal angehakt.
+  Proxmox jetzt für jeden Container und jede VM, ob ein Snapshot möglich ist (nur lesend), und nennt den
+  Grund, wenn nicht (z. B. ein Bind-Mount, also ein Verzeichnis des Proxmox-Hosts im Container).
+
+### Neu
+- **Sicherung mit vzdump statt Snapshot:** Lässt Proxmox keinen Snapshot zu, legt „Vorher Snapshot anlegen“
+  eine Sicherung mit vzdump an. Den Speicher legst du unter Verwaltung › Einstellungen fest (leer = Standard
+  aus `/etc/vzdump.conf`); Modus und Kompression kommen immer von dort. Vigilance löscht keine Sicherungen.
+  Der Proxmox-Token braucht dafür zusätzlich VM.Backup und Datastore.AllocateSpace.
 
 ## 0.33.2 – 2026-12-03
 

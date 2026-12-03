@@ -98,7 +98,14 @@ Put the token ID (`vigilance@pam!vigilance`) and the secret into `.env`. What th
   or VM (switch "Vorher Snapshot anlegen" in the dialog, on by default). Vigilance keeps one snapshot
   `vigilance-JJJJMMTT-HHMMSS` per guest, deletes its older ones and never touches others; it cannot roll
   back. Without the right the snapshot fails and the host is left unchanged, unless the switch is off.
-  Containers with mount points on storage without snapshot support cannot be snapshotted.
+  Containers with bind mounts or mount points on storage without snapshot support cannot be snapshotted;
+  the preview says so and Vigilance makes a vzdump backup of them instead (next point).
+- `VM.Backup` and `Datastore.AllocateSpace`: that vzdump backup, on the storage set under Verwaltung ›
+  Einstellungen (empty = the default in `/etc/vzdump.conf`; mode and compression always come from there).
+  Vigilance passes `remove=0`, so no existing backup is pruned, and it deletes none itself. Optional;
+  without them such hosts fail with "Sicherung fehlgeschlagen" and stay unchanged, unless the snapshot
+  switch is off. Add them with
+  `pveum role modify VigilanceRole -privs "VM.Backup,Datastore.AllocateSpace" -append 1`.
 - `Sys.Audit`: read the firewall of the Proxmox host and the datacenter switch for the threat page
   (guest firewalls need only `VM.Audit`). Optional; without it the node's firewall shows "nicht lesbar".
 - `VM.Config.Network`: "Einschränken…" on the threat page writes firewall rules for a guest (see Threat

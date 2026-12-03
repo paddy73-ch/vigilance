@@ -261,6 +261,30 @@ class ForwardsUpdate(BaseModel):
     forwards: List[Forward] = Field(default_factory=list, max_length=100)
 
 
+class BackupStorage(BaseModel):
+    storage: str = Field("", max_length=64)
+
+
+@router.get("/settings/backup-storage")
+async def get_backup_storage(db: AsyncSession = Depends(get_db), _: User = Depends(get_current_user_optional)):
+    """Where "Vorher Snapshot anlegen" writes a vzdump backup for guests Proxmox cannot snapshot."""
+    from vigilance.actions import snapshots
+    return {"storage": (await crud.get_setting(db, snapshots.BACKUP_KEY)) or ""}
+
+
+@router.put("/settings/backup-storage")
+async def put_backup_storage(body: BackupStorage, db: AsyncSession = Depends(get_db),
+                             _: User = Depends(require_write_access)):
+    import re
+    from vigilance.actions import snapshots
+    storage = body.storage.strip()
+    if storage and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]*", storage):
+        raise HTTPException(status_code=400, detail="Ungültiger Speichername (wie in Proxmox, z. B. nfsDS716).")
+    await crud.set_setting(db, snapshots.BACKUP_KEY, storage, "Proxmox-Speicher für Sicherungen vor Aktionen")
+    await db.commit()
+    return {"storage": storage}
+
+
 @router.get("/settings/internet-forwards")
 async def get_internet_forwards(db: AsyncSession = Depends(get_db),
                                 current_user: User = Depends(get_current_user_optional)):
