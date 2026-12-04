@@ -320,6 +320,25 @@ async def restriction_suggestions(db: AsyncSession = Depends(get_db),
                     pass
     pending = {c.inventory_id for c in (await db.execute(
         select(FirewallChange).where(FirewallChange.status == "pending"))).scalars()}
+    # ports an active Vigilance change already restricts: the stored firewall data is from the last scan
+    # and lags behind (for a stopped guest until it runs again), so they are not proposed a second time
+    covered = {}
+    for c in (await db.execute(select(FirewallChange).where(FirewallChange.status == "confirmed"))).scalars():
+        try:
+            for a in (json.loads(c.plan or "{}").get("allow") or []):
+                key = (c.inventory_id, str(a.get("proto")), str(a.get("port")))
+                when = c.finished_at or c.created_at
+                covered[key] = max(covered.get(key, when), when)
+        except ValueError:
+            pass
+
+    def lags_behind(h, proto, port) -> bool:
+        """A confirmed change covers the port and no successful scan has read the firewall since. If a scan
+        after the change still finds the port open, the rules were changed by hand: propose it again."""
+        when = covered.get((h.id, proto, port))
+        if not when:
+            return False
+        return not (h.last_scan_status == "ok" and h.last_scan_at and h.last_scan_at > when)
 
     from vigilance.database.models import ProxmoxNode
     from vigilance.discovery import access
@@ -347,7 +366,7 @@ async def restriction_suggestions(db: AsyncSession = Depends(get_db),
             docker_port = s.get("process") == "docker-proxy" or f"{proto}/{port}" in ((gfw or {}).get("docker_published") or [])
             state = combine(evaluate(checks[h.id].get("firewall"), proto, port),
                             evaluate_guest(gfw, proto, port, docker_port))
-            if state["state"] in ("restricted", "blocked"):
+            if state["state"] in ("restricted", "blocked") or lags_behind(h, proto, port):
                 continue
             entries = net["by_port"].get((h.id, proto, int(port) if port.isdigit() else -1), [])
             direct = [e for e in entries if e["via"] == "Weiterleitung"]

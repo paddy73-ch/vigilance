@@ -5,6 +5,18 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.7 – 2026-12-04
+
+### Behoben
+- **Einschränkung für gestoppte Container immer wieder vorgeschlagen:** „Ports ohne Einschränkung“ beruht auf
+  den Firewall-Daten des letzten Scans. Ein gestoppter Container wird nicht gescannt, darum blieb der Vorschlag
+  nach dem Setzen stehen und wurde mehrfach angewandt (netalertx: #27, #28, #29 mit denselben Regeln). Ports,
+  die eine bestätigte Vigilance-Änderung schon einschränkt, schlägt Vigilance jetzt nicht mehr vor, solange
+  seither kein Scan die Firewall gelesen hat. Findet ein späterer Scan den Port trotzdem offen (Regeln von Hand
+  entfernt), erscheint der Vorschlag wieder.
+- Die Prüfung nach dem Setzen meldet bei gestoppten Gästen „nicht geprüft (Gast läuft nicht)“ statt
+  „Prüfung fehlgeschlagen“.
+
 ## 0.34.6 – 2026-12-04
 
 ### Behoben

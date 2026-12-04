@@ -304,6 +304,8 @@ async def apply(db: AsyncSession, body: dict, user: Optional[str]) -> FirewallCh
                 parts.append(f"tcp/{p} erreichbar")
             elif before_probe.get(p) != "ok" and p in before_probe:
                 parts.append(f"tcp/{p} war schon vorher nicht erreichbar")
+            elif inv.status != "running":
+                parts.append(f"tcp/{p} nicht geprüft (Gast läuft nicht)")
             else:
                 parts.append(f"tcp/{p} nicht geprüft (Prüfung fehlgeschlagen)")
         change.message = "Vom Proxmox-Host: " + ", ".join(parts)

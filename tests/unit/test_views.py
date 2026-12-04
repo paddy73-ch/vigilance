@@ -607,3 +607,36 @@ async def test_stopped_host_says_nothing_about_package_sources(client, any_engin
 async def test_overview_reports_data_since(client):
     d = (await client.get("/api/overview")).json()
     assert "data_since" in d  # start of the newest finished scan, or None
+
+
+@pytest.mark.asyncio
+async def test_restriction_not_proposed_again_while_data_lags(client, any_engine, monkeypatch):
+    """A confirmed Vigilance change covers the port; the stopped guest was not scanned since."""
+    from datetime import datetime, timedelta
+    from vigilance.database.models import FirewallChange, Inventory
+    from vigilance.discovery import access
+    monkeypatch.setattr(access, "mode_for", lambda name: "ssh")
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    hid = client.hosts["adguard"].id
+    async with maker() as db:
+        inv = await db.get(Inventory, hid)
+        inv.type, inv.ip_address, inv.status, inv.last_scan_status = "lxc", "192.168.192.50", "stopped", "stopped"
+        inv.last_scan_at = datetime.utcnow() - timedelta(hours=2)
+        sock = {"proto": "tcp", "port": "20211", "local": "0.0.0.0:20211", "process": "node", "loopback": False}
+        inv.removal_check = json.dumps({"exposure": {"supported": True, "root": True, "running": ["a"],
+                                                     "listening": {"netalertx": [sock]}}})
+        await db.commit()
+    rows = lambda r: [x for x in r.json()["rows"] if x["port"] == "20211"]
+    assert rows(await client.get("/api/threats/restrictions"))  # proposed
+    async with maker() as db:
+        db.add(FirewallChange(inventory_id=hid, host_name="adguard", vmid=1, node="pve", guest_type="lxc",
+                              status="confirmed", plan=json.dumps({"allow": [{"proto": "tcp", "port": "20211", "sources": ["x"]}]}),
+                              before="{}", created_at=datetime.utcnow() - timedelta(hours=1),
+                              finished_at=datetime.utcnow() - timedelta(hours=1)))
+        await db.commit()
+    assert not rows(await client.get("/api/threats/restrictions"))  # covered, no scan since
+    async with maker() as db:
+        inv = await db.get(Inventory, hid)
+        inv.last_scan_status, inv.last_scan_at = "ok", datetime.utcnow()
+        await db.commit()
+    assert rows(await client.get("/api/threats/restrictions"))  # scanned after it and still open: again
