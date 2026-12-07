@@ -1,7 +1,7 @@
 {# Advisory detail drawer. Open with: $dispatch('open-vuln', { id: <cve_entry_id> }) #}
 <div x-data="vulnDrawer" @open-vuln.window="open($event.detail.id)" @keydown.escape.window="close()">
   <template x-if="visible">
-    <div>
+    <div :class="{ 'drawer-leaving': leaving }">
       <div class="scrim" @click="close()"></div>
       <aside class="drawer" role="dialog" aria-modal="true" :aria-label="item ? item.id : 'Details'">
         <div class="drawer-head">
@@ -9,7 +9,7 @@
             <h2><span x-text="item ? item.label : 'Lädt …'"></span><span class="info" tabindex="0" role="img" x-show="item && item.note" :aria-label="item && item.note" :data-tip="item && item.note" @click.stop>i</span></h2>
             <p class="muted mono" x-show="item && (item.label !== item.id || item.also.length)" x-text="item && [item.id].concat(item.also).filter((x) => x !== item.label).join(', ')"></p>
           </div>
-          <button class="icon-btn" @click="close()" aria-label="Schliessen">
+          <button class="icon-btn" x-ref="closeBtn" @click="close()" aria-label="Schliessen">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5l10 10M15 5L5 15"/></svg>
           </button>
         </div>

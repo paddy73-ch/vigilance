@@ -5,6 +5,19 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Geändert
+- **Rückmeldung und Bewegung nach Apples Design-Prinzipien:** Knöpfe, Chips und Kacheln reagieren beim
+  Drücken (leichtes Einsinken), nicht erst nach dem Loslassen. Hover-Effekte gelten nur noch mit Maus und
+  bleiben auf dem Handy nicht hängen. Der Detail-Drawer gleitet von rechts herein und dorthin zurück; der
+  Fokus springt beim Öffnen auf „Schliessen“ und danach zurück zum Auslöser. Dialoge und Meldungen blenden
+  weich ein, Meldungen auch wieder aus; Fehlermeldungen werden Screenreadern sofort vorgelesen.
+  Hell/Dunkel wechselt mit weicher Überblendung, wo der Browser das kann. Bei „Bewegung reduzieren“ entfällt
+  alles davon.
+- **iPhone:** Die untere Navigation und die Meldungen liegen über dem Home-Balken, kein grauer Tipp-Blitz mehr.
+- **Schriftgrössen in rem:** Eine grössere Schrift im Browser oder System wirkt jetzt auch in Vigilance.
+  Grosse Überschriften etwas enger, kleine Beschriftungen etwas weiter gesetzt.
+- **Hoher Kontrast:** Mit „Kontrast erhöhen“ werden Linien und Rahmen kräftiger.
+
 ## 0.35.0 – 2026-12-07
 
 ### Neu
