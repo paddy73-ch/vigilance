@@ -36,6 +36,14 @@ async def trigger_scan(
     )
 
 
+@router.get("/scans/progress")
+async def scan_progress(current_user: User = Depends(get_current_user_optional)):
+    """What the running scan is doing (steps, hosts being read); ``running`` false when none runs."""
+    from vigilance.core import progress
+    snap = progress.snapshot()
+    return {"running": snap is not None, **(snap or {})}
+
+
 @router.get("/scans/{scan_id}", response_model=ScanRunResponse)
 async def get_scan(
     scan_id: int,

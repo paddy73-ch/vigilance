@@ -142,6 +142,16 @@ code, .mono { font-family: var(--mono); font-size: 13px; }
 .status-strip .dot.bad { background: var(--crit); }
 .status-strip .dot.idle { background: var(--faint); }
 .status-strip .actions { margin-left: auto; display: flex; gap: 8px; }
+.scan-progress { margin-bottom: 18px; font-size: 14px; }
+.scan-progress-head { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; }
+.scan-progress ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.scan-progress li { color: var(--muted); }
+.scan-progress li::before { content: "✓"; display: inline-block; width: 1.4em; color: var(--ok); }
+.scan-progress li.running { color: inherit; font-weight: 600; }
+.scan-progress li.running::before { content: "●"; color: var(--action); animation: scan-pulse 1.2s ease-in-out infinite; }
+.scan-progress li.failed::before { content: "✕"; color: var(--crit); }
+@keyframes scan-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .scan-progress li.running::before { animation: none; } }
 
 /* ---------- headline statement ---------- */
 .verdict { padding: 26px 28px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); gap: 24px 36px; align-items: start; }

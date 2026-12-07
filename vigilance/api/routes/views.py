@@ -763,6 +763,10 @@ async def overview(db: AsyncSession = Depends(get_db), _: Optional[User] = Depen
     last_scan = (await db.execute(
         select(ScanRun).where(ScanRun.scan_type != "cve_sync").order_by(ScanRun.started_at.desc()).limit(1)
     )).scalar_one_or_none()
+    last_done = (await db.execute(
+        select(ScanRun).where(ScanRun.scan_type != "cve_sync", ScanRun.status == "completed")
+        .order_by(ScanRun.started_at.desc()).limit(1)
+    )).scalar_one_or_none()
     # start of the newest finished scan: changes made after it are not in the data yet (overview buttons)
     fresh_since = await db.scalar(
         select(func.max(ScanRun.started_at)).where(ScanRun.scan_type != "cve_sync", ScanRun.status == "completed"))
@@ -794,6 +798,12 @@ async def overview(db: AsyncSession = Depends(get_db), _: Optional[User] = Depen
             "id": last_scan.id, "status": last_scan.status, "started_at": _iso(last_scan.started_at),
             "completed_at": _iso(last_scan.completed_at), "error": last_scan.error_message,
             "hosts": last_scan.nodes_scanned, "packages": last_scan.tools_found,
+        },
+        # tooltip on "Jetzt scannen": how long the last finished scan took
+        "last_completed_scan": None if not last_done else {
+            "id": last_done.id, "started_at": _iso(last_done.started_at), "completed_at": _iso(last_done.completed_at),
+            "seconds": round((last_done.completed_at - last_done.started_at).total_seconds())
+            if last_done.completed_at and last_done.started_at else None,
         },
         "sources": [
             {"source": s.source, "status": s.status, "last_success_at": _iso(s.last_success_at),

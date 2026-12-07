@@ -71,6 +71,7 @@ router.add_api_route("/admin/changelog", changelog_page, response_class=HTMLResp
 router.add_api_route("/admin/limits", limitations_page, response_class=HTMLResponse, include_in_schema=False)
 router.add_api_route("/admin/actions", _page("admin_actions.html"), response_class=HTMLResponse, include_in_schema=False)
 router.add_api_route("/admin/firewall", _page("admin_firewall.html"), response_class=HTMLResponse, include_in_schema=False)
+router.add_api_route("/admin/scans", _page("admin_scans.html"), response_class=HTMLResponse, include_in_schema=False)
 
 # PWA: Manifest und Service Worker müssen im Root-Scope liegen, nicht unter /static.
 STATIC_DIR = Path(__file__).parent / "static"

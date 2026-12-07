@@ -160,6 +160,16 @@
       return d === 1 ? "vor 1 Tag" : "vor " + d + " Tagen";
     },
     hoursSince(iso) { return iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : Infinity; },
+    // 312 -> "5 Min. 12 s", 41.3 -> "41 s"
+    duration(sec) {
+      if (sec == null || isNaN(sec)) return "–";
+      const s = Math.round(sec);
+      if (s < 60) return s + " s";
+      const m = Math.floor(s / 60), r = s % 60;
+      if (m < 60) return m + " Min." + (r ? " " + r + " s" : "");
+      return Math.floor(m / 60) + " Std. " + (m % 60) + " Min.";
+    },
+    secondsSince(iso) { return iso ? Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000) : 0; },
     plural(n, one, many) { return num.format(n || 0) + " " + (n === 1 ? one : many); },
     // navigator.clipboard only exists on HTTPS or localhost; Vigilance usually runs on plain
     // http://<ip>:8000, so fall back to a hidden textarea and execCommand("copy").
