@@ -5,6 +5,14 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.9 – 2026-12-07
+
+### Behoben
+- **„Übersicht nicht geladen: this.busy is not a function“:** Die Übersicht hatte ein Status-Feld `busy`
+  und eine gleichnamige Methode für den Scan-Cursor. Nach einem Klick auf „Scan starten“ oder
+  „CVE-Daten abgleichen“ war die Methode durch `true`/`false` überschrieben, und das nächste Laden
+  brach ab. Die Methode heisst jetzt `scanCursor()`.
+
 ## 0.34.8 – 2026-12-07
 
 ### Behoben
