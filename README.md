@@ -318,7 +318,10 @@ docker compose exec -u vigilance vigilance vigilance <command>
 Every finding with a fix shows a solution: an update command, or – for an older version that stayed
 installed next to a newer one (e.g. `libapt-pkg6.0` next to `libapt-pkg7.0` after a release upgrade) –
 the command to remove it. An update is only suggested if the host's package sources offer a version at
-or above the fix (`apt list --upgradable`, without `apt update`); the age of the package lists is shown.
+or above the fix (`apt list --upgradable`); the age of the package lists is shown. In containers the scan
+first runs `apt-get update` (as root) on every scan, so a security update published
+since the last `apt update` is found; only the lists change, no package. The Proxmox host and VMs keep their
+lists as they are.
 
 Before suggesting a removal, each scan runs a read-only check on the host
 (`vigilance/discovery/removal_check.sh`, nothing is changed):

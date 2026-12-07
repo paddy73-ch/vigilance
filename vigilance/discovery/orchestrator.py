@@ -450,7 +450,8 @@ class DiscoveryOrchestrator:
                             logger.warning("Firewall read for %s failed: %s", host, exc)
                 data["removal"] = check
                 if any(p.manager == "dpkg" for p in packages):
-                    data["upgrades"] = await check_upgrades(host, port, user, key_path, known_hosts)
+                    data["upgrades"] = await check_upgrades(host, port, user, key_path, known_hosts,
+                                                            refresh=inv_type == "lxc")
         if settings.discovery and settings.discovery.services_enabled:
             patterns = settings.discovery.services_include_patterns
             data["services"] = await discover_services_on_host(host, port, user, key_path, known_hosts, patterns)

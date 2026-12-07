@@ -126,10 +126,13 @@ sichtbar, solange eine davon eingeschaltet ist.
 
 ## Lösungsvorschläge
 
-- **Updates:** Der Scan liest `apt list --upgradable` aus den vorhandenen Paketlisten, ohne `apt update`.
-  Ist die Liste alt, kann ein Fix fehlen, der schon verfügbar wäre. Das Alter der Listen wird angezeigt.
-  Es ist die letzte Änderung der Listendateien; hat sich auf dem Server seither nichts geändert, kann das
-  letzte `apt update` jünger sein als angezeigt, aber nie älter.
+- **Updates:** Der Scan liest `apt list --upgradable`. In Containern lädt er die Paketlisten vorher mit
+  bei jedem Scan mit `apt-get update` neu (nur die Listen, kein Paket wird geändert).
+  Schlägt das fehl (z. B. Paketquelle nicht erreichbar), gelten die alten Listen. Auf dem Proxmox-Host
+  (Scan-Benutzer ohne root) und in VMs bleiben die Listen, wie sie sind: Ist die Liste dort alt, kann ein
+  Fix fehlen, der schon verfügbar wäre. Das Alter der Listen wird angezeigt. Es ist die letzte Änderung
+  der Listendateien; hat sich auf dem Server seither nichts geändert, kann das letzte `apt update` jünger
+  sein als angezeigt, aber nie älter.
 - Bietet die Paketquelle zwar eine neuere Version an, die aber noch unter der Fix-Version liegt, schlägt
   Vigilance kein Update vor („Paketquelle bietet nur eine Version unter dem Fix“).
 - **„Fix nicht in den Paketquellen“** heisst: Die konfigurierten Quellen bieten die Fix-Version nicht an

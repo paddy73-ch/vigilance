@@ -96,9 +96,58 @@ def test_parse_upgrade_output():
     assert r["candidates"] == {"curl": "8.14.1-2+deb13u8", "libfoo:amd64": "2"} and r["lists_at"].startswith("2025-")
     # list age from the change time of the list files, not pkgcache.bin (rebuilt by every install)
     assert "apt list --upgradable" in UPGRADE_SCRIPT and "-printf '%C@" in UPGRADE_SCRIPT
-    assert "ls -t /var/lib/apt/lists" not in UPGRADE_SCRIPT 
-    import re
-    assert not re.search(r"^\s*apt(-get)?\s+update", UPGRADE_SCRIPT, re.M)  # never refreshes the lists
+    assert "ls -t /var/lib/apt/lists" not in UPGRADE_SCRIPT
+    assert r["refreshed"] is None
+    assert parse_upgrade_output("##REFRESHED\n##LISTS 1764000000")["refreshed"] is True
+    assert parse_upgrade_output("##REFRESH_FAILED\n##LISTS 1764000000")["refreshed"] is False
+
+
+def _run_upgrade_script(tmp_path, *, refresh: bool, uid: int, lists_age: int):
+    """Run UPGRADE_SCRIPT with stubbed apt/id/find; returns (stdout, apt-get calls)."""
+    import os
+    import subprocess
+    import time
+    from vigilance.discovery.removal import UPGRADE_SCRIPT
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    bin_dir, log = tmp_path / "bin", tmp_path / "apt-get.log"
+    bin_dir.mkdir()
+    stubs = {
+        "id": f"echo {uid}",
+        "find": f"echo {int(time.time()) - lists_age}.5",
+        "apt-get": f'echo "$*" >> {log}',
+        "apt": "echo 'curl/trixie-security 8.14.1-2+deb13u8 amd64 [upgradable from: 8.14.1-2+deb13u7]'",
+        "apt-cache": "true",
+        "dpkg-query": "true",
+    }
+    for name, body in stubs.items():
+        f = bin_dir / name
+        f.write_text("#!/bin/sh\n" + body + "\n")
+        f.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    if refresh:
+        env["REFRESH"] = "1"
+    out = subprocess.run(["sh", "-s"], input=UPGRADE_SCRIPT, capture_output=True, text=True, env=env, timeout=30).stdout
+    return out, (log.read_text().splitlines() if log.exists() else [])
+
+
+def test_upgrade_script_refreshes_stale_lists_in_containers(tmp_path):
+    from vigilance.discovery.removal import parse_upgrade_output
+    out, calls = _run_upgrade_script(tmp_path, refresh=True, uid=0, lists_age=6 * 3600)
+    assert len(calls) == 1 and calls[0].startswith("update")
+    r = parse_upgrade_output(out)
+    assert r["refreshed"] is True and r["candidates"] == {"curl": "8.14.1-2+deb13u8"}
+
+
+def test_upgrade_script_refreshes_even_fresh_lists(tmp_path):
+    out, calls = _run_upgrade_script(tmp_path, refresh=True, uid=0, lists_age=60)
+    assert len(calls) == 1 and "##REFRESHED" in out and "##LISTS " in out
+
+
+def test_upgrade_script_never_refreshes_without_root_or_flag(tmp_path):
+    # Proxmox host: unprivileged scan user; VMs: no flag. Their lists stay as they are.
+    for i, (refresh, uid) in enumerate([(True, 1000), (False, 0)]):
+        out, calls = _run_upgrade_script(tmp_path / str(i), refresh=refresh, uid=uid, lists_age=6 * 3600)
+        assert calls == [] and "##REFRESH" not in out
 
 
 def test_parse_kernel_output():
