@@ -94,9 +94,15 @@
     if (!box) { box = document.createElement("div"); box.className = "toasts"; box.setAttribute("role", "status"); document.body.append(box); }
     const t = document.createElement("div");
     t.className = "toast" + (isError ? " error" : "");
+    if (isError) t.setAttribute("role", "alert");
     t.textContent = message;
     box.append(t);
-    setTimeout(() => t.remove(), isError ? 7000 : 4000);
+    // Auf demselben Weg hinaus, auf dem die Meldung kam; ohne Animation (reduzierte Bewegung) sofort.
+    setTimeout(() => {
+      t.classList.add("leaving");
+      t.addEventListener("animationend", () => t.remove(), { once: true });
+      setTimeout(() => t.remove(), 400);
+    }, isError ? 7000 : 4000);
   }
 
   // Busy pointer: anything the user started that takes longer than BUSY_AFTER ms shows the "progress"

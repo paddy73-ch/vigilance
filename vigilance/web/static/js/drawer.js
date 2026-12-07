@@ -1,13 +1,20 @@
 document.addEventListener("alpine:init", () => {
   Alpine.data("vulnDrawer", () => ({
     visible: false,
+    leaving: false,
+    opener: null,
+    leaveTimer: null,
     item: null,
     showForm: false,
     saving: false,
     form: { reason: "", scope: "", until: "" },
 
     async open(id) {
+      clearTimeout(this.leaveTimer);
+      if (!this.visible) this.opener = document.activeElement;
+      this.leaving = false;
       this.visible = true;
+      this.$nextTick(() => { if (this.$refs.closeBtn) this.$refs.closeBtn.focus({ preventScroll: true }); });
       this.item = null;
       this.showForm = false;
       this.form = { reason: "", scope: "", until: "" };
@@ -16,9 +23,22 @@ document.addEventListener("alpine:init", () => {
       } catch (e) {
         V.toast("Details nicht geladen: " + e.message, true);
         this.visible = false;
+        this.leaving = false;
       }
     },
-    close() { this.visible = false; },
+    // Schliessen auf demselben Weg, auf dem der Drawer kam (nach rechts), dann Fokus zurück zum Auslöser.
+    close() {
+      if (!this.visible || this.leaving) return;
+      const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      this.leaving = true;
+      this.leaveTimer = setTimeout(() => {
+        this.visible = false;
+        this.leaving = false;
+        const back = this.opener;
+        this.opener = null;
+        if (back && back.isConnected && typeof back.focus === "function") back.focus({ preventScroll: true });
+      }, reduced ? 0 : 220);
+    },
     hosts() {
       const seen = new Map();
       (this.item ? this.item.affected : []).forEach((a) => seen.set(a.host_id, { id: a.host_id, name: a.host }));

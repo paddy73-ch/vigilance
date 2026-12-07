@@ -35,7 +35,10 @@
     btn.addEventListener("click", function () {
       var next = root.dataset.theme === "dark" ? "light" : "dark";
       try { localStorage.setItem(KEY, next); } catch (e) { /* gilt dann nur bis zum Neuladen */ }
-      apply(next);
+      // Weicher Übergang statt hartem Helligkeitssprung, wo der Browser das kann.
+      var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (document.startViewTransition && !calm) document.startViewTransition(function () { apply(next); });
+      else apply(next);
     });
   });
 })();
