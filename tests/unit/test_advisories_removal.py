@@ -138,9 +138,9 @@ def test_upgrade_script_refreshes_stale_lists_in_containers(tmp_path):
     assert r["refreshed"] is True and r["candidates"] == {"curl": "8.14.1-2+deb13u8"}
 
 
-def test_upgrade_script_keeps_fresh_lists(tmp_path):
-    out, calls = _run_upgrade_script(tmp_path, refresh=True, uid=0, lists_age=600)
-    assert calls == [] and "##REFRESH" not in out and "##LISTS " in out
+def test_upgrade_script_refreshes_even_fresh_lists(tmp_path):
+    out, calls = _run_upgrade_script(tmp_path, refresh=True, uid=0, lists_age=60)
+    assert len(calls) == 1 and "##REFRESHED" in out and "##LISTS " in out
 
 
 def test_upgrade_script_never_refreshes_without_root_or_flag(tmp_path):

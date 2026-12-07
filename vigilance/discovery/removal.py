@@ -132,14 +132,13 @@ def dumps(result: dict) -> str:
 
 # ---------------------------------------------------------------- upgrade availability
 #
-# Which newer versions the host's configured package sources offer. As root (containers), the
-# package lists are refreshed first when they are older than LISTS_MAX_AGE: a security update
+# Which newer versions the host's configured package sources offer. As root (containers), every
+# scan refreshes the package lists first: a security update
 # published since the last `apt update` would otherwise count as "not in the package sources", and
 # "Vorschläge umsetzen" would plan nothing although the fix is there (ffmpeg, DSA-6684; libde265,
 # DSA-6685). Only the lists change, no package. Only in containers (refresh=True) and only as root:
 # the Proxmox host (unprivileged scan user) and VMs keep their lists as they are. The age of the
 # lists is reported with the result.
-LISTS_MAX_AGE = 3600  # seconds
 REFRESH_TIMEOUT = 90  # seconds for `apt-get update`, added to CHECK_TIMEOUT
 UPGRADE_SCRIPT = r"""LC_ALL=C; export LC_ALL
 # Age of the package lists: newest change time (ctime) of the list files. apt sets their mtime to
@@ -151,7 +150,7 @@ lists_age() {
   [ -n "$t" ] || t=$(stat -c %Y /var/cache/apt/pkgcache.bin 2>/dev/null)
 }
 lists_age
-if [ "${REFRESH:-0}" = 1 ] && [ "$(id -u)" = 0 ] && { [ -z "$t" ] || [ $(( $(date +%s) - t )) -gt __MAX_AGE__ ]; }; then
+if [ "${REFRESH:-0}" = 1 ] && [ "$(id -u)" = 0 ]; then
   # waits for a running apt (unattended-upgrades) instead of failing on its lock
   if timeout __TIMEOUT__ apt-get update -qq -o DPkg::Lock::Timeout=30 >/dev/null 2>&1; then
     echo "##REFRESHED"
@@ -162,7 +161,7 @@ if [ "${REFRESH:-0}" = 1 ] && [ "$(id -u)" = 0 ] && { [ -z "$t" ] || [ $(( $(dat
   fi
 fi
 [ -n "$t" ] && echo "##LISTS $t"
-""".replace("__MAX_AGE__", str(LISTS_MAX_AGE)).replace("__TIMEOUT__", str(REFRESH_TIMEOUT)) + r"""
+""".replace("__TIMEOUT__", str(REFRESH_TIMEOUT)) + r"""
 apt list --upgradable 2>/dev/null | awk '/upgradable from/ { split($1, a, "/"); print "##UPG " a[1] " " $2 }'
 # Where each installed version comes from (package sources listed under *** in apt-cache policy),
 # and whether Debian/Ubuntu also offer the package (any version from a debian.org/ubuntu.com source)

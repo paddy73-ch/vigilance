@@ -13,7 +13,7 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   das letzte `apt update` im Container (ffmpeg 7:7.1.6-0+deb13u1 auf website-editor, libde265
   1.1.3-0+deb13u1 auf vaultwarden), galt der Fix als „nicht in den Paketquellen“: Die Übersicht meldete
   „lässt sich jetzt beheben“, der Knopf plante aber nichts. Der Scan lädt die Paketlisten in Containern jetzt
-  mit `apt-get update` neu, wenn sie älter als eine Stunde sind. Proxmox-Host und VMs bleiben unverändert.
+  bei jedem Scan mit `apt-get update` neu. Proxmox-Host und VMs bleiben unverändert.
 
 ## 0.34.7 – 2026-12-04
 

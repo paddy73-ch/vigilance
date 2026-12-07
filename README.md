@@ -319,7 +319,7 @@ Every finding with a fix shows a solution: an update command, or – for an olde
 installed next to a newer one (e.g. `libapt-pkg6.0` next to `libapt-pkg7.0` after a release upgrade) –
 the command to remove it. An update is only suggested if the host's package sources offer a version at
 or above the fix (`apt list --upgradable`); the age of the package lists is shown. In containers the scan
-first runs `apt-get update` (as root) when the lists are older than an hour, so a security update published
+first runs `apt-get update` (as root) on every scan, so a security update published
 since the last `apt update` is found; only the lists change, no package. The Proxmox host and VMs keep their
 lists as they are.
 

@@ -127,7 +127,7 @@ sichtbar, solange eine davon eingeschaltet ist.
 ## Lösungsvorschläge
 
 - **Updates:** Der Scan liest `apt list --upgradable`. In Containern lädt er die Paketlisten vorher mit
-  `apt-get update` neu, wenn sie älter als eine Stunde sind (nur die Listen, kein Paket wird geändert).
+  bei jedem Scan mit `apt-get update` neu (nur die Listen, kein Paket wird geändert).
   Schlägt das fehl (z. B. Paketquelle nicht erreichbar), gelten die alten Listen. Auf dem Proxmox-Host
   (Scan-Benutzer ohne root) und in VMs bleiben die Listen, wie sie sind: Ist die Liste dort alt, kann ein
   Fix fehlen, der schon verfügbar wäre. Das Alter der Listen wird angezeigt. Es ist die letzte Änderung
