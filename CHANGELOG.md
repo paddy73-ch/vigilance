@@ -5,6 +5,16 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.34.8 – 2026-12-07
+
+### Behoben
+- **„Vorschläge umsetzen: nichts zu tun“, obwohl ein Sicherheitsupdate bereitstand:** Der Scan las
+  `apt list --upgradable` aus den Paketlisten des Containers, ohne sie neu zu laden. War die DSA neuer als
+  das letzte `apt update` im Container (ffmpeg 7:7.1.6-0+deb13u1 auf website-editor, libde265
+  1.1.3-0+deb13u1 auf vaultwarden), galt der Fix als „nicht in den Paketquellen“: Die Übersicht meldete
+  „lässt sich jetzt beheben“, der Knopf plante aber nichts. Der Scan lädt die Paketlisten in Containern jetzt
+  mit `apt-get update` neu, wenn sie älter als eine Stunde sind. Proxmox-Host und VMs bleiben unverändert.
+
 ## 0.34.7 – 2026-12-04
 
 ### Behoben

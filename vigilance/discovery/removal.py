@@ -132,16 +132,37 @@ def dumps(result: dict) -> str:
 
 # ---------------------------------------------------------------- upgrade availability
 #
-# Which newer versions the host's configured package sources offer. Uses the package lists
-# as they are (no `apt update`, nothing is changed); their age is reported with the result.
+# Which newer versions the host's configured package sources offer. As root (containers), the
+# package lists are refreshed first when they are older than LISTS_MAX_AGE: a security update
+# published since the last `apt update` would otherwise count as "not in the package sources", and
+# "Vorschläge umsetzen" would plan nothing although the fix is there (ffmpeg, DSA-6684; libde265,
+# DSA-6685). Only the lists change, no package. Only in containers (refresh=True) and only as root:
+# the Proxmox host (unprivileged scan user) and VMs keep their lists as they are. The age of the
+# lists is reported with the result.
+LISTS_MAX_AGE = 3600  # seconds
+REFRESH_TIMEOUT = 90  # seconds for `apt-get update`, added to CHECK_TIMEOUT
 UPGRADE_SCRIPT = r"""LC_ALL=C; export LC_ALL
 # Age of the package lists: newest change time (ctime) of the list files. apt sets their mtime to
 # the server's date, and pkgcache.bin is also rebuilt after any install or removal, so neither says
 # when the lists were fetched. A list the server did not change is not rewritten; the age shown is
 # then the last change, which can be older than the last `apt update` (never younger).
-t=$(find /var/lib/apt/lists -maxdepth 1 -type f ! -name lock -printf '%C@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1)
-[ -n "$t" ] || t=$(stat -c %Y /var/cache/apt/pkgcache.bin 2>/dev/null)
+lists_age() {
+  t=$(find /var/lib/apt/lists -maxdepth 1 -type f ! -name lock -printf '%C@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1)
+  [ -n "$t" ] || t=$(stat -c %Y /var/cache/apt/pkgcache.bin 2>/dev/null)
+}
+lists_age
+if [ "${REFRESH:-0}" = 1 ] && [ "$(id -u)" = 0 ] && { [ -z "$t" ] || [ $(( $(date +%s) - t )) -gt __MAX_AGE__ ]; }; then
+  # waits for a running apt (unattended-upgrades) instead of failing on its lock
+  if timeout __TIMEOUT__ apt-get update -qq -o DPkg::Lock::Timeout=30 >/dev/null 2>&1; then
+    echo "##REFRESHED"
+    t=$(date +%s)  # fetched now, even if no list changed on the server
+  else
+    echo "##REFRESH_FAILED"
+    lists_age
+  fi
+fi
 [ -n "$t" ] && echo "##LISTS $t"
+""".replace("__MAX_AGE__", str(LISTS_MAX_AGE)).replace("__TIMEOUT__", str(REFRESH_TIMEOUT)) + r"""
 apt list --upgradable 2>/dev/null | awk '/upgradable from/ { split($1, a, "/"); print "##UPG " a[1] " " $2 }'
 # Where each installed version comes from (package sources listed under *** in apt-cache policy),
 # and whether Debian/Ubuntu also offer the package (any version from a debian.org/ubuntu.com source)
@@ -159,8 +180,13 @@ def parse_upgrade_output(output: str) -> dict:
     candidates = {}
     origins: dict = {}
     distro = set()
+    refreshed = None  # True/False: the scan ran `apt-get update` (succeeded/failed); None: not needed or no root
     for line in output.splitlines():
-        if line.startswith("##LISTS "):
+        if line.startswith("##REFRESHED"):
+            refreshed = True
+        elif line.startswith("##REFRESH_FAILED"):
+            refreshed = False
+        elif line.startswith("##LISTS "):
             ts = line[8:].strip()
             if ts.isdigit():
                 lists_at = datetime.utcfromtimestamp(int(ts)).isoformat() + "Z"
@@ -175,15 +201,19 @@ def parse_upgrade_output(output: str) -> dict:
             if len(parts) >= 3 and parts[2] not in origins.setdefault(parts[1], []):
                 origins[parts[1]].append(parts[2])
     # Only kept for packages installed from somewhere else (e.g. Proxmox builds of Debian packages)
-    return {"lists_at": lists_at, "candidates": candidates, "origins": origins,
+    return {"lists_at": lists_at, "refreshed": refreshed, "candidates": candidates, "origins": origins,
             "distro_also": sorted(p for p in distro if p in origins
                                   and not any(re.search(r"(debian\.org|ubuntu\.com)", u) for u in origins[p]))}
 
 
-async def check_upgrades(host: str, port: int, user: str, key_path: str, known_hosts: str) -> Optional[dict]:
+async def check_upgrades(host: str, port: int, user: str, key_path: str, known_hosts: str,
+                         refresh: bool = False) -> Optional[dict]:
+    """refresh: update stale package lists first (containers only, see UPGRADE_SCRIPT)."""
     pool = get_ssh_pool()
-    client = pool.get_client(host, port, user, key_path, known_hosts, CHECK_TIMEOUT)
-    res = client.run_command(f"sh -s <<'VIGILANCE_EOF'\n{UPGRADE_SCRIPT}\nVIGILANCE_EOF", timeout=CHECK_TIMEOUT)
+    timeout = CHECK_TIMEOUT + (REFRESH_TIMEOUT if refresh else 0)
+    client = pool.get_client(host, port, user, key_path, known_hosts, timeout)
+    env = "REFRESH=1 " if refresh else ""
+    res = client.run_command(f"{env}sh -s <<'VIGILANCE_EOF'\n{UPGRADE_SCRIPT}\nVIGILANCE_EOF", timeout=timeout)
     if not res.stdout and not res.success:
         logger.warning("Upgrade check on %s failed: %s", host, res.stderr)
         return None
