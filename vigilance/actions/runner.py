@@ -34,8 +34,9 @@ from vigilance.database.models import ActionRun, DiscoveredTool, Inventory, Prox
 
 logger = logging.getLogger(__name__)
 
-KINDS = ("suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on")
+KINDS = ("suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on", "ssh_harden", "ssh_unharden")
 SSH_KINDS = ("ssh_off", "ssh_on")
+HARDEN_KINDS = ("ssh_harden", "ssh_unharden")
 # kinds for which a stopped container is started, updated, scanned and shut down again
 START_KINDS = ("suggested", "full_upgrade")
 STOPPED_NOTE = ("Container ist gestoppt: Vigilance startet ihn, spielt die Updates ein, scannt ihn und fährt ihn "
@@ -73,6 +74,45 @@ while read -r u how; do
 done < "$st"
 sleep 1
 if ssh_listening; then echo "SSH-Server lauscht wieder ($(cut -d' ' -f1 "$st" | tr '\\n' ' '))"; else echo "SSH-Server lauscht nicht"; exit 1; fi
+"""
+# Login only with a key: Vigilance's own drop-in, read first (Debian's sshd_config includes sshd_config.d at
+# the top, and for sshd the first value wins). PermitRootLogin is only changed from "yes" to "prohibit-password",
+# so root keeps logging in with a key. Checked with `sshd -t` before the reload and with `sshd -T` after it;
+# on any failure the file is removed again. "ssh_unharden" removes the file.
+SSHD_DROPIN = "/etc/ssh/sshd_config.d/00-vigilance.conf"
+SSHD_RELOAD = """sshd_reload() {
+  if systemctl is-active -q ssh.service 2>/dev/null; then systemctl reload ssh.service
+  elif systemctl is-active -q sshd.service 2>/dev/null; then systemctl reload sshd.service
+  else echo "sshd läuft nicht als Dienst (Socket-Aktivierung): neue Verbindungen lesen die Einstellung beim Start"; fi
+}
+"""
+SSH_HARDEN = SSHD_RELOAD + f"""f={SSHD_DROPIN}
+SSHD=$(command -v sshd || echo /usr/sbin/sshd)
+grep -qiE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\\.d/' /etc/ssh/sshd_config || {{ echo "/etc/ssh/sshd_config bindet sshd_config.d nicht ein; nichts geändert"; exit 1; }}
+root=$("$SSHD" -T 2>/dev/null | awk '$1=="permitrootlogin" {{print $2}}')
+{{
+  echo "# Vigilance: SSH nur mit Schlüssel. Entfernen mit „SSH-Anmeldung wiederherstellen“ oder rm $f"
+  echo "PasswordAuthentication no"
+  echo "KbdInteractiveAuthentication no"
+  echo "PermitEmptyPasswords no"
+  if [ "$root" = yes ]; then echo "PermitRootLogin prohibit-password"; fi
+}} > "$f"
+if ! "$SSHD" -t; then rm -f "$f"; echo "sshd -t meldet einen Fehler; Datei wieder entfernt, nichts geändert"; exit 1; fi
+sshd_reload
+now=$("$SSHD" -T 2>/dev/null | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|permitemptypasswords) ' || true)
+echo "$now"
+if echo "$now" | grep -qE '^(passwordauthentication|kbdinteractiveauthentication|permitemptypasswords) yes|^permitrootlogin yes'; then
+  rm -f "$f"; sshd_reload; echo "Einstellung greift nicht (andere Datei hat Vorrang); Datei wieder entfernt"; exit 1
+fi
+echo "SSH-Anmeldung nur noch mit Schlüssel."
+"""
+SSH_UNHARDEN = SSHD_RELOAD + f"""f={SSHD_DROPIN}
+[ -f "$f" ] || {{ echo "Keine Datei von Vigilance vorhanden; nichts zu tun"; exit 0; }}
+rm -f "$f"
+SSHD=$(command -v sshd || echo /usr/sbin/sshd)
+"$SSHD" -t && sshd_reload
+"$SSHD" -T 2>/dev/null | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|permitemptypasswords) ' || true
+echo "Datei von Vigilance entfernt; es gelten wieder die eigenen Einstellungen."
 """
 NODE_KINDS = ("suggested", "full_upgrade")
 DPKG_OPTS = "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
@@ -222,6 +262,11 @@ async def plan(db: AsyncSession, inv: Inventory, kind: str) -> dict:
         # Proxmox documents dist-upgrade (same as full-upgrade) for the host
         result["commands"] = [f"{sudo}apt-get update",
                               f"{sudo}apt-get -y {DPKG_OPTS} {'dist-upgrade' if node else 'full-upgrade'}"]
+        return result
+
+    if kind in HARDEN_KINDS:
+        # containers and configured VMs (Vigilance reaches VMs with its key, so key-only login keeps it in)
+        result["commands"] = [SSH_HARDEN if kind == "ssh_harden" else SSH_UNHARDEN]
         return result
 
     if kind in SSH_KINDS:
@@ -414,6 +459,14 @@ async def preview(db: AsyncSession, inventories: List[Inventory], kind: str) -> 
             return p
         if p.get("stopped"):  # nothing can run in a stopped container
             p["note"] = STOPPED_NOTE
+            return p
+        if kind in HARDEN_KINDS:  # nothing to simulate: show what will happen
+            p["note"] = ("Schreibt " + SSHD_DROPIN + " (PasswordAuthentication, KbdInteractiveAuthentication und "
+                         "PermitEmptyPasswords auf no; PermitRootLogin yes wird zu prohibit-password), prüft mit "
+                         "sshd -t und lädt den SSH-Server neu. Bestehende Verbindungen bleiben. Danach nur noch "
+                         "Anmeldung mit Schlüssel: wer bisher ein Passwort nutzt, braucht vorher einen Schlüssel.") \
+                if kind == "ssh_harden" else ("Entfernt " + SSHD_DROPIN + " und lädt den SSH-Server neu; es gelten "
+                                               "wieder die eigenen Einstellungen des Hosts.")
             return p
         if kind in SSH_KINDS:  # nothing to simulate: show what will happen
             p["note"] = ("Stoppt den SSH-Server und schaltet ihn beim Start ab (ssh.socket / ssh.service); merkt sich, "
@@ -643,7 +696,7 @@ async def _execute_run(run_id: int, started: Optional[Dict[int, int]] = None) ->
             run.status, run.output = "failed", f"{type(exc).__name__}: {exc}"
         run.finished_at = datetime.utcnow()
         await db.commit()
-        if changed and run.kind in SSH_KINDS:
+        if changed and (run.kind in SSH_KINDS or run.kind in HARDEN_KINDS):
             await refresh_exposure(db, inv)
         return changed
 

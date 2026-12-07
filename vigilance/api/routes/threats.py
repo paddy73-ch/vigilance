@@ -401,4 +401,20 @@ async def restriction_suggestions(db: AsyncSession = Depends(get_db),
                 "ssh_off": ssh_off,
             })
     rows.sort(key=lambda r: (r["keep_open"], not r["internet"], r["host"]["name"], r["proto"], int(r["port"]) if r["port"].isdigit() else 0))
-    return {"rows": rows, "zoraxy_ip": zhost["ip"] if zhost else None}
+    return {"rows": rows, "zoraxy_ip": zhost["ip"] if zhost else None, "ssh_weak": ssh_weak_hosts(every, checks)}
+
+
+def ssh_weak_hosts(every, checks) -> list:
+    """Containers and VMs whose SSH server listens and lets someone log in without a key."""
+    from vigilance.discovery.exposure import sshd_listening, sshd_weaknesses
+    out = []
+    for h in every:
+        if h.type not in ("lxc", "qemu") or h.status != "running":
+            continue
+        ex = checks[h.id].get("exposure") or {}
+        weak = sshd_weaknesses(ex)
+        if weak and sshd_listening(ex):
+            out.append({"host": {"id": h.id, "name": h.name, "ip": h.ip_address, "type": h.type, "vmid": h.vmid},
+                        "issues": weak})
+    out.sort(key=lambda x: x["host"]["name"])
+    return out

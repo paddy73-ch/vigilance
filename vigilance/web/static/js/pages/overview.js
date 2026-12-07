@@ -23,6 +23,7 @@ document.addEventListener("alpine:init", () => {
     data: null,
     suggested: null,     // host ids where "Vorschläge umsetzen" would run something
     restrictions: null,  // rows of "Ports ohne Einschränkung" (threat page)
+    sshWeak: [],         // hosts whose SSH server accepts a login without a key (threat page)
     recentRuns: [],      // recent action runs and firewall changes: done after the last finished scan?
     recentFw: [],
     error: null,
@@ -48,7 +49,11 @@ document.addEventListener("alpine:init", () => {
         this.error = e.message;
       }
       try { this.suggested = (await V.api("/api/actions/available")).suggested; } catch (e) { this.suggested = []; }
-      try { this.restrictions = (await V.api("/api/threats/restrictions")).rows; } catch (e) { this.restrictions = []; }
+      try {
+        const r = await V.api("/api/threats/restrictions");
+        this.restrictions = r.rows;
+        this.sshWeak = r.ssh_weak || [];
+      } catch (e) { this.restrictions = []; this.sshWeak = []; }
       try { this.recentRuns = await V.api("/api/actions?limit=100"); } catch (e) { this.recentRuns = []; }
       try { this.recentFw = (await V.api("/api/firewall/changes")).changes; } catch (e) { this.recentFw = []; }
     },
@@ -88,6 +93,9 @@ document.addEventListener("alpine:init", () => {
         wait({ key: "ssh", label: "SSH-Dienst abschalten", ready: ssh.length > 0,
           note: loading(this.restrictions) ? "prüfe …" : (ssh.length ? "unnötig in " + V.plural(ssh.length, "Container", "Containern") + ": " + list(ssh) : "nichts zu tun"),
           open: { kind: "ssh_off", hostIds: ssh, title: V.plural(ssh.length, "Container", "Container") } }, ["ssh_off", "ssh_on"]),
+        wait({ key: "sshlogin", label: "SSH-Anmeldung absichern", ready: this.sshWeak.length > 0,
+          note: loading(this.restrictions) ? "prüfe …" : (this.sshWeak.length ? "Passwort-Anmeldung erlaubt auf " + list(this.sshWeak.map((x) => x.host.id)) : "nichts zu tun"),
+          open: { kind: "ssh_harden", hostIds: this.sshWeak.map((x) => x.host.id), title: V.plural(this.sshWeak.length, "Host", "Hosts") } }, ["ssh_harden", "ssh_unharden"]),
         wait({ key: "ports", label: "Ports einschränken", ready: ports.length > 0, href: "/threats?restrict=all",
           note: loading(this.restrictions) ? "prüfe …" : (ports.length ? V.plural(ports.length, "Port", "Ports") + " ohne Einschränkung; öffnet die Prüfung aller Vorschläge auf der Seite Bedrohung" : "nichts zu tun") }, "firewall"),
       ];

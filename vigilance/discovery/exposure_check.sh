@@ -38,6 +38,12 @@ if command -v nft >/dev/null 2>&1; then
     printf '@nft '; nft -j list table "$fam" "$name" 2>/dev/null | tr -d '\n'; echo
   done
 fi
+# SSH server login settings as sshd itself resolves them (needs root for the host keys); never keys or users
+SSHD=$(command -v sshd 2>/dev/null || { [ -x /usr/sbin/sshd ] && echo /usr/sbin/sshd; })
+if [ -n "$SSHD" ]; then
+  "$SSHD" -T 2>/dev/null | awk '$1 ~ /^(passwordauthentication|permitrootlogin|kbdinteractiveauthentication|permitemptypasswords|usepam)$/ {print "@sshd " $1 " " $2}'
+  [ -f /etc/ssh/sshd_config.d/00-vigilance.conf ] && echo "@sshd vigilance yes"
+fi
 # Zoraxy reverse proxy: routes and access rules only (never credentials), one JSON line
 ZD=$(docker inspect zoraxy --format '{{range .Mounts}}{{if eq .Destination "/opt/zoraxy/config"}}{{.Source}}{{end}}{{end}}' 2>/dev/null)
 for d in $ZD /opt/zoraxy/config; do

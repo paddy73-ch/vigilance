@@ -58,6 +58,7 @@ def parse_exposure(output: str) -> Optional[dict]:
     nft_items: list = []
     nft_ok = False
     zoraxy = None
+    sshd: Dict[str, str] = {}
     for line in output.splitlines():
         if line.startswith("@uid "):
             uid = line[5:].strip()
@@ -86,6 +87,10 @@ def parse_exposure(output: str) -> Optional[dict]:
                 zoraxy = json.loads(line[8:])
             except ValueError:
                 zoraxy = None
+        elif line.startswith("@sshd "):
+            parts = line.split()
+            if len(parts) >= 3:
+                sshd[parts[1].lower()] = parts[2].lower()
         elif line.startswith("@o "):
             pkgs, sep, path = line[3:].partition(": /")
             if not sep:
@@ -104,7 +109,45 @@ def parse_exposure(output: str) -> Optional[dict]:
             if entry not in listening[pkg]:
                 listening[pkg].append(entry)
     return {"supported": True, "root": uid == "0", "running": running,
-            "listening": {k: v for k, v in sorted(listening.items())}, "guestfw": guestfw, "zoraxy": zoraxy}
+            "listening": {k: v for k, v in sorted(listening.items())}, "guestfw": guestfw, "zoraxy": zoraxy,
+            "sshd": sshd or None}
+
+
+# Login settings of the SSH server that let someone in without a key. PermitRootLogin only counts as
+# "yes": "prohibit-password"/"without-password" (key only, Debian's default) and "forced-commands-only" are fine.
+SSHD_WEAK = {
+    "passwordauthentication": ("yes", "Anmeldung mit Passwort erlaubt (PasswordAuthentication yes)"),
+    "kbdinteractiveauthentication": ("yes", "Anmeldung per Tastatur-Abfrage erlaubt, über PAM praktisch ein Passwort (KbdInteractiveAuthentication yes)"),
+    "permitrootlogin": ("yes", "root darf sich mit Passwort anmelden (PermitRootLogin yes)"),
+    "permitemptypasswords": ("yes", "leere Passwörter erlaubt (PermitEmptyPasswords yes)"),
+}
+
+
+def sshd_weaknesses(exposure: Optional[dict]) -> Optional[List[dict]]:
+    """Weak SSH login settings of a host, [] when none; None when unknown (no scan with root, no sshd)."""
+    cfg = (exposure or {}).get("sshd")
+    if not cfg:
+        return None
+    out = []
+    for key, (bad, text) in SSHD_WEAK.items():
+        if cfg.get(key) == bad:
+            if key == "kbdinteractiveauthentication" and cfg.get("usepam") == "no":
+                continue  # without PAM keyboard-interactive has no password backend in OpenSSH on Debian
+            out.append({"key": key, "value": cfg[key], "text": text})
+    return out
+
+
+def sshd_listening(exposure: Optional[dict]) -> bool:
+    """Does an SSH server listen on a non-loopback address (sshd process, or anything on port 22)?"""
+    for lst in ((exposure or {}).get("listening") or {}).values():
+        for s in lst:
+            if s.get("loopback"):
+                continue
+            if (s.get("process") or "") in ("sshd", "sshd-session", "systemd") and str(s.get("port")) == "22":
+                return True
+            if (s.get("process") or "") == "sshd":
+                return True
+    return False
 
 
 def package_exposure(exposure: Optional[dict], package: str) -> str:

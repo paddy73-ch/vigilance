@@ -75,7 +75,7 @@
                 </div>
               </template>
               <p class="faint" x-show="runnable().length > 1" x-text="parallelText()"></p>
-              <p class="faint" x-show="hasVM() && kind !== 'kernel_cleanup'">Ein neuer Kernel in einer VM wird erst nach deren Neustart aktiv; den führt Vigilance nicht aus.</p>
+              <p class="faint" x-show="hasVM() && ['suggested', 'full_upgrade'].includes(kind)">Ein neuer Kernel in einer VM wird erst nach deren Neustart aktiv; den führt Vigilance nicht aus.</p>
               <p class="faint">Die Simulation nutzt die Paketlisten, wie sie auf den Hosts liegen. Bei der Ausführung lädt <code>apt-get update</code> sie neu, daher kann das Ergebnis leicht abweichen.</p>
             </div>
           </template>

@@ -5,6 +5,20 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.35.0 – 2026-12-07
+
+### Neu
+- **SSH-Anmeldung absichern:** Der Scan liest in Containern und VMs mit `sshd -T`, wie der SSH-Server die
+  Anmeldung erlaubt (nur mit root; Schlüssel und Benutzer werden nie gelesen). Als Mangel gilt
+  `PasswordAuthentication yes`, `KbdInteractiveAuthentication yes` (mit PAM), `PermitEmptyPasswords yes` und
+  `PermitRootLogin yes`. `prohibit-password`/`without-password` (root nur mit Schlüssel, Debian-Standard)
+  gilt nicht als Mangel. Gemeldet wird nur, wenn der SSH-Server ausserhalb von Loopback lauscht.
+- Neuer Knopf „SSH-Anmeldung absichern“ in der Übersicht, auf der Seite Bedrohung und beim Host. Er schreibt
+  `/etc/ssh/sshd_config.d/00-vigilance.conf` (Passwort, Tastatur-Abfrage und leere Passwörter aus;
+  `PermitRootLogin yes` wird zu `prohibit-password`), prüft mit `sshd -t`, lädt den SSH-Server neu und
+  kontrolliert mit `sshd -T`, dass die Einstellung greift; sonst nimmt er die Datei wieder weg.
+  „SSH-Anmeldung wiederherstellen“ entfernt die Datei. Nie auf dem Proxmox-Host.
+
 ## 0.34.9 – 2026-12-07
 
 ### Behoben
