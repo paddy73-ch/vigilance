@@ -21,8 +21,12 @@ document.addEventListener("alpine:init", () => {
       try {
         const d = await V.api("/api/threats/restrictions");
         this.rs.rows = d.rows.map((r) => ({ ...r, checked: false, src: r.sources.join(", ") }));
-      } catch (e) { this.rs.rows = []; }
+        this.sshWeak = d.ssh_weak || [];
+      } catch (e) { this.rs.rows = []; this.sshWeak = []; }
     },
+    sshWeak: [],
+    sshWeakIds() { return this.sshWeak.map((x) => x.host.id); },
+    sshWeakIssues(x) { return x.issues.map((i) => i.text).join("; "); },
     rsSshHosts() { return [...new Set(this.rs.rows.filter((r) => r.ssh_off && !r.pending).map((r) => r.host.id))]; },
     sshAllText() {
       const n = this.rsSshHosts().length;

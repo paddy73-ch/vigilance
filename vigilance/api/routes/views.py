@@ -597,6 +597,21 @@ async def ssh_section(db: AsyncSession, inv) -> Optional[dict]:
     return {"listening": listening, "pct": access.mode_for(node.name if node else None) == "pct"}
 
 
+def ssh_login_section(inv) -> Optional[dict]:
+    """Login settings of the SSH server (container or VM): what lets someone in without a key."""
+    if not inv or inv.type not in ("lxc", "qemu"):
+        return None
+    from vigilance.discovery.exposure import sshd_listening, sshd_weaknesses
+    try:
+        ex = (json.loads(inv.removal_check or "{}") or {}).get("exposure") or {}
+    except ValueError:
+        ex = {}
+    if not ex.get("sshd"):
+        return None
+    return {"issues": sshd_weaknesses(ex) or [], "listening": sshd_listening(ex),
+            "hardened": (ex.get("sshd") or {}).get("vigilance") == "yes"}
+
+
 @router.get("/hosts/{inventory_id}")
 async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
                    _: Optional[User] = Depends(get_current_user_optional)):
@@ -686,6 +701,7 @@ async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
         "remove_risk": removal_risk(inv.removal_check if inv else None, remove) if remove else None,
         "kernel": kernel_section(inv),
         "ssh_server": await ssh_section(db, inv),
+        "ssh_login": ssh_login_section(inv),
         "build_tools": await build_section(db, inv),
         "foreign_sources": foreign_sources(inv.upgrade_check if inv else None, {
             n: v for n, v in (await db.execute(

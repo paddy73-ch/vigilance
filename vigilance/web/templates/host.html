@@ -75,6 +75,27 @@
           </div>
         </section>
       </template>
+      <template x-if="h.ssh_login && (h.ssh_login.issues.length || h.ssh_login.hardened)">
+        <section class="panel panel-pad stack" id="ssh-login">
+          <div class="action-bar">
+            <div class="grow">
+              <h2>SSH-Anmeldung</h2>
+              <template x-if="h.ssh_login.issues.length">
+                <div>
+                  <p class="muted mt-6">Der SSH-Server lässt eine Anmeldung ohne Schlüssel zu:</p>
+                  <ul class="muted"><template x-for="i in h.ssh_login.issues" :key="i.key"><li x-text="i.text"></li></template></ul>
+                  <p class="faint" x-show="!h.ssh_login.listening">Der SSH-Server lauscht zurzeit nicht; die Einstellung gilt, sobald er wieder läuft.</p>
+                </div>
+              </template>
+              <p class="muted mt-6" x-show="!h.ssh_login.issues.length">Anmeldung nur mit Schlüssel (Datei von Vigilance in /etc/ssh/sshd_config.d/).</p>
+            </div>
+            <button class="btn" x-show="h.ssh_login.issues.length && h.status === 'running'"
+                    @click="$dispatch('open-actions', { kind: 'ssh_harden', hostIds: [h.id], title: h.name })">SSH-Anmeldung absichern</button>
+            <button class="btn" x-show="h.ssh_login.hardened && h.status === 'running'"
+                    @click="$dispatch('open-actions', { kind: 'ssh_unharden', hostIds: [h.id], title: h.name })">SSH-Anmeldung wiederherstellen</button>
+          </div>
+        </section>
+      </template>
       <template x-if="h.kernel">
         <section class="panel panel-pad stack">
           <div class="action-bar">

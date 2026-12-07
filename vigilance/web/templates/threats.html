@@ -62,6 +62,18 @@
             x-text="'SSH-Dienst auf ' + V.plural(rsSshHosts().length, 'Container', 'Containern') + ' abschalten'"></button>
   </section>
 
+  <section class="panel notice-row" x-show="sshWeak.length" id="ssh-login">
+    <div class="grow">
+      <h2 x-text="'SSH-Anmeldung ohne Schlüssel möglich auf ' + V.plural(sshWeak.length, 'Host', 'Hosts')"></h2>
+      <p class="muted">Der SSH-Server lässt Anmeldungen mit Passwort zu. Wer die Adresse erreicht, kann Passwörter durchprobieren. Mit Schlüssel allein bleibt der Zugang für dich und für Vigilance gleich.</p>
+      <template x-for="x in sshWeak" :key="x.host.id">
+        <p class="faint"><a :href="'/hosts/' + x.host.id + '#ssh-login'" x-text="x.host.name"></a>: <span x-text="sshWeakIssues(x)"></span></p>
+      </template>
+    </div>
+    <button class="btn btn-primary" @click="$dispatch('open-actions', { kind: 'ssh_harden', hostIds: sshWeakIds(), title: V.plural(sshWeak.length, 'Host', 'Hosts') })"
+            x-text="'SSH-Anmeldung auf ' + V.plural(sshWeak.length, 'Host', 'Hosts') + ' absichern'"></button>
+  </section>
+
   <section class="panel restrict-panel" x-show="rs.rows.length">
     <div class="panel-head">
       <h2>Ports ohne Einschränkung</h2>

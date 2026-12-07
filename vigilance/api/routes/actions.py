@@ -18,7 +18,7 @@ router = APIRouter()
 
 
 class ActionRequest(BaseModel):
-    kind: Literal["suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on"]
+    kind: Literal["suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on", "ssh_harden", "ssh_unharden"]
     host_ids: Optional[List[int]] = Field(None, description="Leer = alle laufenden LXC-Container")
     # Required to change the Proxmox host; the host is only accepted as the sole target
     confirm_host: bool = False
