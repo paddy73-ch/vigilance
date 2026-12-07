@@ -5,6 +5,15 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.35.1 – 2026-12-07
+
+### Behoben
+- **Compiler ohne Meta-Paket:** Die Frage „Werden diese Werkzeuge noch gebraucht?“ erschien nur, wenn
+  `build-essential`, `gcc`, `g++`, `clang` oder `dkms` installiert war. Versionierte Compiler wie `gcc-14`
+  oder `gcc-12`, die ein Setup-Skript als Build-Abhängigkeit ohne das Paket `gcc` installiert (z. B. im
+  Vaultwarden-Container), blieben unbemerkt. Der Scan erkennt jetzt auch `gcc-NN`, `g++-NN` und `clang-NN`,
+  sofern das zugehörige Meta-Paket nicht schon erfasst ist.
+
 ## 0.35.0 – 2026-12-07
 
 ### Neu

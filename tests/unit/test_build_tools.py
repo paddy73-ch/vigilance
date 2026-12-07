@@ -166,3 +166,44 @@ async def test_package_bar(client, any_engine):  # noqa: F811
     assert h["bar"]["total"] == 12
     assert h["bar"]["counts"] == {"CRITICAL_fix": 1, "CRITICAL_nofix": 1, "LOW_nofix": 1, "unimportant": 1,
                                   "removable": 2, "maybe": 4, "clean": 2}
+
+
+def _run_build_script(tmp_path, installed):
+    """Run the build-tools script with stubbed dpkg-query/apt-get; returns the roots it reports."""
+    import os
+    import subprocess
+    from vigilance.discovery.removal import build_script
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True)
+    listing = "\\n".join(f"{s}  {n}" for n, s in installed.items())
+    stubs = {
+        # one package with -f '${db:Status-Abbrev}' "$p", or the versioned-compiler patterns
+        "dpkg-query": ('case "$*" in *"gcc-[0-9]*"*) printf "' + listing + '\\n";; *)\n'
+                       '  for a; do p=$a; done\n'
+                       '  case " ' + " ".join(n for n, s in installed.items() if s == "ii") + ' " in '
+                       '*" $p "*) printf "ii ";; *) exit 1;; esac;; esac'),
+        "apt-get": "true",
+        "dkms": "true",
+    }
+    for name, body in stubs.items():
+        f = bin_dir / name
+        f.write_text("#!/bin/sh\n" + body + "\n")
+        f.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    out = subprocess.run(["sh", "-s"], input=build_script([]), capture_output=True, text=True, env=env,
+                         timeout=30).stdout
+    info = parse_build_output(out)
+    return info["roots"] if info else []
+
+
+def test_build_script_finds_versioned_compilers_without_meta_package(tmp_path):
+    # vaultwarden container: gcc-14 / gcc-12 as build dependencies, no "gcc" meta package
+    installed = {"gcc-14": "ii", "gcc-14-base": "ii", "gcc-14-x86-64-linux-gnu": "ii", "gcc-12": "ii",
+                 "gcc-12-base": "ii", "gcc-11": "rc"}
+    assert _run_build_script(tmp_path, installed) == ["gcc-14", "gcc-12"]
+
+
+def test_build_script_skips_versioned_compiler_covered_by_meta_package(tmp_path):
+    installed = {"gcc": "ii", "gcc-14": "ii", "g++-14": "ii", "clang-19": "ii"}
+    assert _run_build_script(tmp_path, installed) == ["gcc", "g++-14", "clang-19"]
+    assert _run_build_script(tmp_path / "none", {"gcc-14-base": "ii"}) == []

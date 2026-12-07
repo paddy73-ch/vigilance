@@ -529,7 +529,9 @@ If Vigilance gets a new key pair, install the script again with the new key.
 
 ### Compilers and old kernel headers
 
-The scan also looks for compilers and build tools (`build-essential`, `gcc`, `g++`, `clang`, `dkms`).
+The scan also looks for compilers and build tools (`build-essential`, `gcc`, `g++`, `clang`, `dkms`, and
+versioned compilers such as `gcc-14` when their meta package is not installed, e.g. as a build dependency
+of a setup script).
 They are no standard part of Proxmox or of a container template, but Vigilance cannot tell whether
 something is compiled on the host or whether DKMS modules must be rebuilt after a kernel update. The host
 page therefore asks "Werden diese Werkzeuge noch gebraucht?" and shows the DKMS modules. Only after "Nein"
