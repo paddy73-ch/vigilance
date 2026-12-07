@@ -4,6 +4,7 @@ Flow per run (see core.scheduler.run_pipeline):
     scan (tools) -> sync (only for those tools) -> match -> lifecycle/notifications
 """
 
+import asyncio
 import json
 import logging
 from datetime import datetime, timedelta
@@ -21,7 +22,8 @@ from vigilance.cve.debian import sync_debian
 from vigilance.cve.findings import DirectMatches, MatchStats, match_findings
 from vigilance.cve.matcher import _extract_package_from_cpe
 from vigilance.cve.models import CVEData
-from vigilance.cve.nvd import sync_nvd
+from vigilance.core import progress
+from vigilance.cve.nvd import MAX_MODIFIED_WINDOW, IncrementalRejected, sync_nvd
 from vigilance.cve.ubuntu import sync_ubuntu
 from vigilance.database import crud
 from vigilance.database.models import CVEEntry, DiscoveredTool
@@ -33,6 +35,12 @@ ALL_SOURCES = ("osv", "ghsa", "tailscale", "nvd", "debian", "ubuntu")
 from vigilance.cve.threat import INTEL_SOURCES  # noqa: E402
 LISTED_SOURCES = ALL_SOURCES + INTEL_SOURCES
 EPSS_MIN_AGE = timedelta(hours=12)  # EPSS is published once a day
+# NVD: between full passes only the CVEs changed since the last run are fetched. A full pass also runs
+# when a package name appears that the last full pass did not filter for (its older CVEs are needed).
+NVD_FULL_PASS_EVERY = timedelta(days=7)
+NVD_FULL_AT = "nvd.full_pass_at"
+NVD_FULL_NAMES = "nvd.full_pass_names"
+NVD_SYNCED_FROM = "nvd.synced_from"
 MAX_INDIVIDUAL_NOTIFICATIONS = 20
 
 
@@ -115,6 +123,16 @@ class CVESyncOrchestrator:
 
         names = tool_lookup_names(tools)
 
+        # The downloads run at the same time (network only, no database); each result is then stored
+        # one after the other in the usual order, because the database session is not shared.
+        fetches: Dict[str, asyncio.Task] = {}
+
+        def start(source: str, coro_fn: Callable[[], Awaitable]):
+            async def timed():
+                async with progress.step(source):
+                    return await coro_fn()
+            fetches[source] = asyncio.create_task(timed(), name=f"sync-{source}")
+
         if "osv" in wanted:
             known = await self._known_osv_records()
 
@@ -122,72 +140,146 @@ class CVESyncOrchestrator:
                 outcome = await osv_mod.sync_osv_for_tools(tools, known)
                 direct["osv"] = DirectMatches(osv_mod.tool_query_key, outcome.matches)
                 return outcome.cves
+            start("osv", run_osv)
 
-            results["osv"] = await self._sync_source("osv", run_osv)
+        ghsa_needed = "ghsa" in wanted and any(ghsa_mod.tool_query_key(t) for t in tools)
+        if ghsa_needed:
+            async def run_ghsa():
+                outcome = await ghsa_mod.sync_ghsa_for_tools(tools)
+                direct["ghsa"] = DirectMatches(ghsa_mod.tool_query_key, outcome.matches)
+                return outcome.cves
+            start("ghsa", run_ghsa)
 
-        if "ghsa" in wanted:
-            if any(ghsa_mod.tool_query_key(t) for t in tools):
-                async def run_ghsa():
-                    outcome = await ghsa_mod.sync_ghsa_for_tools(tools)
-                    direct["ghsa"] = DirectMatches(ghsa_mod.tool_query_key, outcome.matches)
-                    return outcome.cves
-
-                results["ghsa"] = await self._sync_source("ghsa", run_ghsa)
-            else:
-                results["ghsa"] = {"status": "skipped", "count": 0,
-                                   "message": "Keine Pakete aus pip, npm, Go usw. installiert. Für Debian-Pakete nicht nötig."}
-                await self._set_status("ghsa", status="skipped", entries_count=0,
-                                       last_sync_at=datetime.utcnow(),
-                                       error_message=results["ghsa"]["message"])
-
-        if "tailscale" in wanted:
-            if any((t.source_name or t.tool_name) == tailscale_mod.PACKAGE for t in tools):
-                bulletins: list = []
-
-                async def run_tailscale():
-                    bulletins.extend(await tailscale_mod.fetch_bulletins())
-                    return bulletins
-
-                results["tailscale"] = await self._sync_source("tailscale", run_tailscale)
-                if results["tailscale"].get("status") == "success":
-                    # Shown on the sources page: how the bulletins were classified
-                    await self._set_status("tailscale", error_message=tailscale_mod.summary(bulletins))
-            else:
-                results["tailscale"] = {"status": "skipped", "count": 0,
-                                        "message": "Tailscale ist auf keinem Host installiert."}
-                await self._set_status("tailscale", status="skipped", entries_count=0,
-                                       last_sync_at=datetime.utcnow(), error_message=results["tailscale"]["message"])
+        tailscale_needed = "tailscale" in wanted and any(
+            (t.source_name or t.tool_name) == tailscale_mod.PACKAGE for t in tools)
+        bulletins: list = []
+        if tailscale_needed:
+            async def run_tailscale():
+                bulletins.extend(await tailscale_mod.fetch_bulletins())
+                return bulletins
+            start("tailscale", run_tailscale)
 
         if "debian" in wanted:
             suites = (settings.cve_sync.debian if settings.cve_sync else {}).get("suites", ["bookworm", "trixie"])
-            results["debian"] = await self._sync_source("debian", lambda: sync_debian(suites), names)
+            start("debian", lambda: sync_debian(suites))
 
         if "ubuntu" in wanted:
             releases = (settings.cve_sync.ubuntu if settings.cve_sync else {}).get("releases", ["noble", "jammy"])
-            results["ubuntu"] = await self._sync_source("ubuntu", lambda: sync_ubuntu(releases), names)
+            start("ubuntu", lambda: sync_ubuntu(releases))
 
-        for source in intel:
-            results[source] = await self._sync_intel(source, forced=bool(sources))
-
-        # last: without an API key NVD allows one request per 6 s, so a full pass takes a quarter of an hour;
-        # the other sources should not wait for it
+        nvd_plan = None
         if "nvd" in wanted:
+            nvd_plan = await self._nvd_plan(names)
             cfg = settings.cve_sync.nvd if settings.cve_sync else {}
             keep = (lambda c: cve_affects_names(c, names)) if names is not None else None
-            results["nvd"] = await self._sync_source(
-                "nvd", lambda: sync_nvd(30, max_pages=cfg.get("max_pages", 0), keep=keep), names)
+
+            async def run_nvd():
+                since = nvd_plan["since"]
+                if since is not None:
+                    try:
+                        return await sync_nvd(30, keep=keep, modified_since=since)
+                    except IncrementalRejected as exc:
+                        logger.info("NVD: %s; doing a full pass", exc)
+                        nvd_plan["since"] = None
+                return await sync_nvd(30, max_pages=cfg.get("max_pages", 0), keep=keep)
+            start("nvd", run_nvd)
+
+        def fetched(source: str):
+            return lambda: fetches[source]
+
+        try:
+            if "osv" in fetches:
+                results["osv"] = await self._sync_source("osv", fetched("osv"))
+
+            if "ghsa" in wanted:
+                if ghsa_needed:
+                    results["ghsa"] = await self._sync_source("ghsa", fetched("ghsa"))
+                else:
+                    results["ghsa"] = {"status": "skipped", "count": 0,
+                                       "message": "Keine Pakete aus pip, npm, Go usw. installiert. Für Debian-Pakete nicht nötig."}
+                    await self._set_status("ghsa", status="skipped", entries_count=0,
+                                           last_sync_at=datetime.utcnow(),
+                                           error_message=results["ghsa"]["message"])
+
+            if "tailscale" in wanted:
+                if tailscale_needed:
+                    results["tailscale"] = await self._sync_source("tailscale", fetched("tailscale"))
+                    if results["tailscale"].get("status") == "success":
+                        # Shown on the sources page: how the bulletins were classified
+                        await self._set_status("tailscale", error_message=tailscale_mod.summary(bulletins))
+                else:
+                    results["tailscale"] = {"status": "skipped", "count": 0,
+                                            "message": "Tailscale ist auf keinem Host installiert."}
+                    await self._set_status("tailscale", status="skipped", entries_count=0,
+                                           last_sync_at=datetime.utcnow(), error_message=results["tailscale"]["message"])
+
+            if "debian" in fetches:
+                results["debian"] = await self._sync_source("debian", fetched("debian"), names)
+
+            if "ubuntu" in fetches:
+                results["ubuntu"] = await self._sync_source("ubuntu", fetched("ubuntu"), names)
+
+            for source in intel:
+                async with progress.step(source):
+                    results[source] = await self._sync_intel(source, forced=bool(sources))
+
+            # last: NVD is the slowest source (a full pass is ~170 pages at one request per second with a
+            # key, per 6 s without); changes only since the last run are usually one page
+            if "nvd" in fetches:
+                results["nvd"] = await self._sync_source("nvd", fetched("nvd"), names)
+                if results["nvd"].get("status") == "success":
+                    await self._nvd_done(nvd_plan, names)
+        finally:
+            for task in fetches.values():  # an error above must not leave downloads running
+                if not task.done():
+                    task.cancel()
 
         if self._rolled_back:
             # A rollback expires all loaded objects; reload before matching (no lazy loads in async).
             tools = await self._load_tools()
         active = {s for s, r in results.items() if r.get("status") == "success"}
         off = {s for s in ALL_SOURCES if not _source_enabled(s)}
-        self.last_match = await match_findings(self.db, tools, direct, active, scan_run_id=scan_run_id, disabled_sources=off)
+        async with progress.step("match"):
+            self.last_match = await match_findings(self.db, tools, direct, active, scan_run_id=scan_run_id,
+                                                   disabled_sources=off)
         from vigilance.core.snapshots import write_daily_snapshot
         await write_daily_snapshot(self.db)
         await self.db.commit()
         await self._notify(self.last_match)
         return results
+
+    async def _nvd_plan(self, names: Optional[Set[str]]) -> dict:
+        """{"since": datetime or None (full pass), "started": now}."""
+        now = datetime.utcnow()
+        plan = {"since": None, "started": now}
+        if settings.cve_sync and (settings.cve_sync.nvd or {}).get("max_pages"):
+            return plan  # a capped pass reads the newest pages; keep that behaviour
+        try:
+            full_at = datetime.fromisoformat(await crud.get_setting(self.db, NVD_FULL_AT) or "")
+            synced_from = datetime.fromisoformat(await crud.get_setting(self.db, NVD_SYNCED_FROM) or "")
+            covered = set(json.loads(await crud.get_setting(self.db, NVD_FULL_NAMES) or "null") or [])
+        except (TypeError, ValueError):
+            return plan
+        if now - full_at > NVD_FULL_PASS_EVERY or now - synced_from > MAX_MODIFIED_WINDOW:
+            return plan
+        if names is not None and not names <= covered:
+            logger.info("NVD: %d new package names since the last full pass; doing a full pass", len(names - covered))
+            return plan
+        plan["since"] = synced_from
+        return plan
+
+    async def _nvd_done(self, plan: Optional[dict], names: Optional[Set[str]]) -> None:
+        """Remember where the next NVD run can start."""
+        if not plan:
+            return
+        await crud.set_setting(self.db, NVD_SYNCED_FROM, plan["started"].isoformat(),
+                               "NVD: Start des letzten erfolgreichen Abgleichs")
+        if plan["since"] is None:  # this was a full pass
+            await crud.set_setting(self.db, NVD_FULL_AT, plan["started"].isoformat(),
+                                   "NVD: letzter vollständiger Durchlauf")
+            await crud.set_setting(self.db, NVD_FULL_NAMES, json.dumps(sorted(names or [])),
+                                   "NVD: Paketnamen, nach denen der letzte vollständige Durchlauf gefiltert hat")
+        await self.db.commit()
 
     async def _sync_intel(self, source: str, forced: bool) -> dict:
         """KEV / EPSS: replace the stored table; the advisories themselves are untouched."""

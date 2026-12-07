@@ -306,20 +306,16 @@ async def test_node_host_scan_uses_own_user(any_engine, monkeypatch):
     async with maker() as db:
         node = await crud.create_proxmox_node(db, name="pve", url="x", token_id="t", token_secret="s")
         orch = DiscoveryOrchestrator(db)
-        seen = {}
-
-        async def fake(inventory, ssh_config, scan_run_id, result):
-            seen.update(ssh_config, inv=(inventory.type, inventory.vmid, inventory.name))
-        monkeypatch.setattr(orch, "_run_ssh_discovery", fake)
         await orch._scan_node_host(node, 1, ScanResult())
-        assert seen["user"] == "vigilance-scan" and seen["host"] == "192.0.2.49"
-        assert seen["inv"] == ("node", 0, "pve")
+        # queued with the guests, read in parallel with them by _run_pending
+        inventory, ssh_config, node_name = orch._pending.pop()
+        assert ssh_config["user"] == "vigilance-scan" and ssh_config["host"] == "192.0.2.49"
+        assert (inventory.type, inventory.vmid, inventory.name, node_name) == ("node", 0, "pve", "pve")
         # containers still use the configured (root) user
         assert cfg.ssh_user == "root"
         cfg.scan_host = False
-        seen.clear()
         await orch._scan_node_host(node, 1, ScanResult())
-        assert seen == {}
+        assert orch._pending == []
 
 
 

@@ -9,11 +9,23 @@
     </template>
     <a href="/hosts" x-show="data?.hosts_unknown" x-text="V.plural(data?.hosts_unknown, 'Host nicht gescannt', 'Hosts nicht gescannt')"></a>
     <span class="actions">
-      <button class="btn btn-sm" @click="scan()" :disabled="busy || scanning()">
+      <button class="btn btn-sm" @click="scan()" :disabled="busy || scanning()" :title="scanTitle()">
         <span x-text="scanning() ? 'Scan läuft …' : 'Jetzt scannen'"></span></button>
       <button class="btn btn-sm" @click="sync()" :disabled="busy">CVE-Daten abgleichen</button>
     </span>
   </div>
+
+  <template x-if="scanning() && progress && progress.running">
+    <section class="panel panel-pad scan-progress" aria-live="polite" aria-label="Fortschritt des Scans">
+      <div class="scan-progress-head"><b>Scan läuft</b> <span class="faint" x-text="progressHosts()"></span>
+        <span class="faint" x-text="progressEta()"></span></div>
+      <ol>
+        <template x-for="s in progressSteps()" :key="s.key">
+          <li :class="{ running: s.running, failed: s.failed }"><span x-text="s.text"></span> <span class="faint" x-text="s.time"></span></li>
+        </template>
+      </ol>
+    </section>
+  </template>
 
   <template x-if="!data && !error"><div class="panel verdict"><div class="skeleton w-60"></div></div></template>
   <template x-if="error"><div class="panel empty"><h3>Übersicht nicht geladen</h3><p x-text="error"></p></div></template>

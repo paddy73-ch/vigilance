@@ -182,6 +182,16 @@ async def complete_scan_run(db: AsyncSession, run_id: int, status: str, **kwargs
     return run
 
 
+async def fail_running_scans(db: AsyncSession, message: str) -> int:
+    """Scan runs still "running" (cut off by a restart) are marked failed; returns how many."""
+    runs = (await db.execute(select(ScanRun).where(ScanRun.status == "running"))).scalars().all()
+    for run in runs:
+        run.status = "failed"
+        run.error_message = message
+    await db.flush()
+    return len(runs)
+
+
 async def get_recent_scan_runs(db: AsyncSession, limit: int = 10) -> Sequence[ScanRun]:
     result = await db.execute(select(ScanRun).order_by(ScanRun.started_at.desc()).limit(limit))
     return result.scalars().all()

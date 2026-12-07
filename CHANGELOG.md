@@ -5,6 +5,32 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.36.0 – 2026-12-07
+
+### Schneller
+- **NVD lädt nur noch Änderungen:** Seit 0.31.2 (3. Dezember) holte jeder Scan die ganze NVD, rund
+  170 Seiten zu je 2000 CVEs, und filterte sie danach auf die installierten Pakete. Das machte etwa vier von
+  fünf Minuten eines Scans aus, mit Wartezeiten bei NVD-Rate-Limits auch über zehn Minuten. Jetzt fragt der
+  Abgleich NVD nur nach CVEs, die seit dem letzten erfolgreichen Abgleich geändert wurden (meist eine Seite).
+  Ein vollständiger Durchlauf läuft weiterhin einmal pro Woche und sobald ein Paket auftaucht, nach dem der
+  letzte vollständige Durchlauf nicht gefiltert hat. Lehnt NVD das Zeitfenster ab (z. B. weil die Uhr vorgeht),
+  folgt ein vollständiger Durchlauf.
+- Die CVE-Quellen (OSV, Debian, Ubuntu, GitHub Advisories, Tailscale, NVD) laden gleichzeitig; gespeichert wird
+  weiterhin nacheinander.
+- Der Proxmox-Host wird zusammen mit den Containern und VMs gelesen, nicht mehr danach.
+
+### Neu
+- **Fortschritt des Scans** in der Übersicht: welcher Schritt läuft, wie lange schon, wie viele Hosts gelesen
+  sind und welche gerade.
+- Tooltip auf „Jetzt scannen“ mit der Dauer des letzten Scans.
+- **Verwaltung › Scan-Protokoll:** Start, Dauer, Status und Ergebnis jedes Scans, mit der Dauer der einzelnen
+  Schritte. Zusätzlich im Log: `Scan #N finished in … s (hosts … s, osv … s, nvd … s, …)` und die drei
+  langsamsten Hosts.
+
+### Behoben
+- Scans, die ein Neustart unterbrochen hat, blieben für immer „läuft“. Sie werden beim Start als
+  abgebrochen markiert (Migration 011 räumt die alten auf).
+
 ### Geändert
 - **Rückmeldung und Bewegung nach Apples Design-Prinzipien:** Knöpfe, Chips und Kacheln reagieren beim
   Drücken (leichtes Einsinken), nicht erst nach dem Loslassen. Hover-Effekte gelten nur noch mit Maus und

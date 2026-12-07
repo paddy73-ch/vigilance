@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block page_script %}<script defer src="/static/js/pages/scan_log.js?v={{ asset_version }}"></script>{% endblock %}
+{% block content %}
+{% include "_admin_tabs.html" %}
+<div x-data="scanLog" x-cloak>
+  <section class="panel">
+    <div class="panel-head"><h2>Scan-Protokoll</h2><span class="faint" x-text="summary()"></span></div>
+    <p class="panel-pad faint">Wann jeder Scan lief und wie lange er dauerte. „Details“ zeigt die Dauer der einzelnen Schritte (erfasst ab Version 0.36.0).</p>
+    <template x-if="runs && !runs.length"><div class="empty"><h3>Noch kein Scan</h3></div></template>
+    <table class="rows" x-show="runs && runs.length">
+      <thead><tr><th>Start</th><th class="num">Dauer</th><th>Status</th><th class="num">Hosts</th><th class="num">Pakete</th><th class="num">Neue Funde</th><th></th></tr></thead>
+      <template x-for="r in (runs || [])" :key="r.id">
+        <tbody>
+          <tr>
+            <td data-label="Start"><span x-text="V.date(r.started_at + 'Z')"></span> <span class="faint" x-text="'#' + r.id"></span></td>
+            <td data-label="Dauer" class="num" x-text="r.duration_seconds != null ? V.duration(r.duration_seconds) : (r.status === 'running' ? 'läuft' : '–')"></td>
+            <td data-label="Status"><span class="tag" :class="statusClass(r.status)" x-text="statusLabel(r.status)"></span></td>
+            <td data-label="Hosts" class="num" x-text="V.n(r.nodes_scanned)"></td>
+            <td data-label="Pakete" class="num" x-text="V.n(r.tools_found)"></td>
+            <td data-label="Neue Funde" class="num" x-text="V.n(r.new_findings)"></td>
+            <td class="right"><button class="btn btn-sm" x-show="(r.phases && r.phases.length) || r.error_message"
+                @click="open[r.id] = !open[r.id]" x-text="open[r.id] ? 'Schliessen' : 'Details'"></button></td>
+          </tr>
+          <template x-if="open[r.id]">
+            <tr class="sub"><td colspan="7"><div class="stack">
+              <p x-show="r.error_message" x-text="r.error_message"></p>
+              <table class="rows" x-show="r.phases && r.phases.length">
+                <template x-for="p in (r.phases || [])" :key="p.key">
+                  <tr><td x-text="p.label + (p.detail ? ' (' + p.detail + ')' : '') + (p.failed ? ' – fehlgeschlagen' : '')"></td>
+                      <td class="num" x-text="V.duration(p.seconds)"></td></tr>
+                </template>
+              </table>
+            </div></td></tr>
+          </template>
+        </tbody>
+      </template>
+    </table>
+  </section>
+</div>
+{% endblock %}

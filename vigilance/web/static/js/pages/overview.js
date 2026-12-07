@@ -29,6 +29,8 @@ document.addEventListener("alpine:init", () => {
     error: null,
     busy: false,
     timer: null,
+    progress: null,      // running scan: steps and hosts (/api/scans/progress)
+    polling: false,
 
     get k() { return (this.data && this.data.kpis) || {}; },
 
@@ -44,7 +46,8 @@ document.addEventListener("alpine:init", () => {
         this.data = await V.api("/api/overview");
         this.error = null;
         this.scanCursor(this.scanning());
-        if (this.scanning()) setTimeout(() => this.load(), 5000);
+        if (this.scanning()) { setTimeout(() => this.load(), 5000); this.pollProgress(); }
+        else this.progress = null;
       } catch (e) {
         this.error = e.message;
       }
@@ -197,6 +200,52 @@ document.addEventListener("alpine:init", () => {
       return parts.join(", ");
     },
 
+    // every 2 s while a scan runs: which step, which hosts
+    async pollProgress() {
+      if (this.polling) return;
+      this.polling = true;
+      try {
+        while (true) {
+          try { this.progress = await V.api("/api/scans/progress"); } catch (e) { this.progress = null; }
+          if (!this.progress || !this.progress.running || !this.scanning()) break;
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      } finally { this.polling = false; }
+    },
+    lastScanSeconds() {
+      const l = this.data && this.data.last_completed_scan;
+      return l ? l.seconds : null;
+    },
+    scanTitle() {
+      const l = this.data && this.data.last_completed_scan;
+      if (!l || l.seconds == null) return "Noch kein abgeschlossener Scan";
+      return "Dauer des letzten Scans: " + V.duration(l.seconds) + " (gestartet " + V.date(l.started_at) + ")";
+    },
+    progressSteps() {
+      const p = this.progress;
+      if (!p || !p.steps) return [];
+      return p.steps.map((s) => ({
+        key: s.key,
+        running: s.seconds == null,
+        text: s.label + (s.detail ? " (" + s.detail + ")" : ""),
+        time: s.seconds == null ? "läuft seit " + V.duration(V.secondsSince(s.started_at)) : V.duration(s.seconds),
+        failed: !!s.failed,
+      }));
+    },
+    progressHosts() {
+      const h = this.progress && this.progress.hosts;
+      if (!h || !h.total) return "";
+      let t = h.done + " von " + h.total + " Hosts gelesen";
+      if (h.running && h.running.length && h.done < h.total) t += "; gerade: " + h.running.join(", ");
+      return t;
+    },
+    progressEta() {
+      const last = this.lastScanSeconds(), p = this.progress;
+      if (!last || !p || !p.started_at) return "";
+      const left = last - V.secondsSince(p.started_at);
+      return left > 30 ? "Der letzte Scan dauerte " + V.duration(last) + "." : "";
+    },
+
     scanning() { return !!(this.data && this.data.last_scan && this.data.last_scan.status === "running"); },
     // Busy cursor + aria-busy, solange ein Scan läuft
     scanCursor(on) {
@@ -238,7 +287,8 @@ document.addEventListener("alpine:init", () => {
       this.busy = true;
       try {
         await V.api("/api/scans/trigger", { method: "POST" });
-        V.toast("Scan gestartet. Dauert etwa eine Minute.");
+        const last = this.lastScanSeconds();
+        V.toast("Scan gestartet." + (last ? " Der letzte dauerte " + V.duration(last) + "." : ""));
         await this.load();
       } catch (e) {
         if (!e.cancelled) V.toast("Scan nicht gestartet: " + e.message, true);

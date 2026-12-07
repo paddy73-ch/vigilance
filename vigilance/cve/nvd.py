@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from typing import Callable, List, Optional
 from urllib.parse import urlencode
 import httpx
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_not_exception_type, stop_after_attempt, wait_exponential
 
 from vigilance.cve.models import CVEData, AffectedRange, Reference
 from vigilance.config import settings
@@ -15,6 +15,22 @@ logger = logging.getLogger(__name__)
 
 # set when NVD rejected the configured key; shown on the sources page
 KEY_REJECTED = False
+
+
+class IncrementalRejected(Exception):
+    """NVD refused the lastModified window (e.g. the host clock is ahead): do a full pass instead."""
+
+
+# NVD accepts at most 120 days between lastModStartDate and lastModEndDate
+MAX_MODIFIED_WINDOW = timedelta(days=120)
+
+
+def modified_window(since: datetime, now: Optional[datetime] = None) -> dict:
+    """Query parameters for "changed since ``since``" (UTC, naive), a little overlap included."""
+    now = now or datetime.utcnow()
+    start = since - timedelta(hours=1)
+    fmt = "%Y-%m-%dT%H:%M:%S.000+00:00"
+    return {"lastModStartDate": start.strftime(fmt), "lastModEndDate": now.strftime(fmt)}
 
 # NVD allows 5 requests per rolling 30 s without a key and 50 with one, and asks clients to sleep 6 s
 # between requests (https://nvd.nist.gov/developers/start-here). One gate for every NVD request of this
@@ -122,9 +138,12 @@ class NVDClient:
     @retry(
         wait=wait_exponential(multiplier=1, min=30, max=120),
         stop=stop_after_attempt(3),
+        retry=retry_if_not_exception_type(IncrementalRejected),
+        reraise=True,
     )
     async def fetch_recent_cves(self, days: int = 30, max_pages: int = 0,
-                                keep: Optional[Callable[[CVEData], bool]] = None) -> List[CVEData]:
+                                keep: Optional[Callable[[CVEData], bool]] = None,
+                                modified_since: Optional[datetime] = None) -> List[CVEData]:
         """Fetch CVEs from NVD from the last N days.
         
         Args:
@@ -132,6 +151,8 @@ class NVDClient:
             max_pages: Maximum pages to fetch (0 = no limit, fetch all available)
             keep: filter applied page by page. A full pass is several hundred thousand CVEs; keeping all of
                 them in memory before filtering exceeded the container's memory limit.
+            modified_since: only CVEs NVD changed since then (usually one page instead of ~170). Raises
+                IncrementalRejected if NVD refuses the window; the caller then does a full pass.
         """
         all_cves = []
         seen = 0
@@ -152,13 +173,18 @@ class NVDClient:
                 break
             
             params = {"startIndex": start_index, "resultsPerPage": results_per_page}
-            if not latest_only:
+            if modified_since is not None:
+                params.update(modified_window(modified_since, end_date))
+            elif not latest_only:
                 params.update({
                     "pubStartDate": start_date.strftime("%Y-%m-%dT%H:%M:%S.000"),
                     "pubEndDate": end_date.strftime("%Y-%m-%dT%H:%M:%S.000"),
                 })
 
             response = await self._get(params)
+            if modified_since is not None and response.status_code in (400, 404):
+                # not the key's fault: the window (clock ahead, too long) -> full pass by the caller
+                raise IncrementalRejected(f"NVD answered {response.status_code} for the lastModified window")
             if response.status_code == 404 and "apiKey" in self.client.headers:
                 # an invalid or expired key makes NVD answer 404 for everything: go on without it
                 global KEY_REJECTED
@@ -203,7 +229,9 @@ class NVDClient:
             
             start_index += results_per_page
 
-        logger.info(f"Fetched {seen} CVEs from NVD ({pages_fetched} pages), kept {len(all_cves)}")
+        logger.info(f"Fetched {seen} CVEs from NVD ({pages_fetched} pages, "
+                    f"{'changed since ' + modified_since.isoformat() if modified_since else 'full pass'}), "
+                    f"kept {len(all_cves)}")
         return all_cves
 
     def _parse_cve(self, vuln: dict) -> Optional[CVEData]:
@@ -292,10 +320,12 @@ class NVDClient:
 
 
 async def sync_nvd(days: int = 30, max_pages: int = 0,
-                   keep: Optional[Callable[[CVEData], bool]] = None) -> List[CVEData]:
-    """Sync recent CVEs from NVD; ``keep`` filters page by page (see fetch_recent_cves)."""
+                   keep: Optional[Callable[[CVEData], bool]] = None,
+                   modified_since: Optional[datetime] = None) -> List[CVEData]:
+    """Sync CVEs from NVD; ``keep`` filters page by page, ``modified_since`` limits the pass to changes
+    (see fetch_recent_cves)."""
     client = NVDClient()
     try:
-        return await client.fetch_recent_cves(days, max_pages, keep)
+        return await client.fetch_recent_cves(days, max_pages, keep, modified_since)
     finally:
         await client.close()
