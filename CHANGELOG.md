@@ -5,6 +5,13 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.37.1 – 2026-12-08
+
+### Geändert
+- **Knöpfe in Tabellenzeilen einheitlich:** Unter Verwaltung › Firewall-Änderungen standen „Rückgängig“ und
+  „Details“ bei langen Regeln übereinander. Jetzt stehen sie wie unter Verwaltung › Aktionen nebeneinander in
+  einer Zeile, „Details“ rechts; ebenso im Aktionsdialog.
+
 ## 0.37.0 – 2026-12-08
 
 ### Neu

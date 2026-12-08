@@ -335,3 +335,29 @@ def test_action_history_undo_opens_opposite_action(server):
         page.get_by_text("SSH-Dienst einschalten: adguard").wait_for(timeout=10000)
         assert previews == [{"kind": "ssh_on", "host_ids": [host_id]}]
         browser.close()
+
+
+def test_row_buttons_side_by_side(server):
+    """Firewall-Änderungen like Aktionen: "Rückgängig" and "Details" on one line, even with long rules."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    base, host_id = server
+    with playwright.sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox"]}
+        if os.environ.get("VIGILANCE_E2E_CHROME"):
+            kwargs["executable_path"] = os.environ["VIGILANCE_E2E_CHROME"]
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1400, "height": 900})
+        src = ["10.6.0.0/24", "192.168.192.0/24"]
+        change = {"id": 29, "inventory_id": host_id, "host_name": "netalertx", "guest_type": "lxc", "vmid": 124,
+                  "status": "confirmed", "created_by": "api-token", "created_at": "2026-12-04T00:31:00Z",
+                  "plan": {"allow": [{"proto": "tcp", "port": "20211", "sources": src},
+                                     {"proto": "tcp", "port": "20212", "sources": src}]},
+                  "rules_before": 0, "options_before": {}, "nets_changed": [], "message": None}
+        page.route("**/api/firewall/changes", lambda r: r.fulfill(json={"changes": [change]}))
+        page.goto(base + "/admin/firewall")
+        undo = page.get_by_role("button", name="Rückgängig")
+        undo.wait_for(timeout=10000)
+        a, b = undo.bounding_box(), page.get_by_role("button", name="Details").bounding_box()
+        assert abs(a["y"] - b["y"]) < 2 and a["x"] < b["x"]
+        page.screenshot(path="/tmp/fw.png")
+        browser.close()
