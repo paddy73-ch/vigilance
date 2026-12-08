@@ -284,6 +284,13 @@ for p in __ROOTS__; do
   s=$(dpkg-query -W -f='${db:Status-Abbrev}' "$p" 2>/dev/null)
   case "$s" in ii*|hi*) roots="$roots $p"; echo "##BROOT $p";; esac
 done
+# Versioned compilers without their meta package (e.g. only gcc-14, as a build dependency installed by a
+# setup script); skipped when the meta package (gcc, g++, clang) is a root already
+for p in $(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'gcc-[0-9]*' 'g++-[0-9]*' 'clang-[0-9]*' 2>/dev/null \
+    | awk '$1 ~ /^(ii|hi)/ && $2 ~ /^(gcc|g\+\+|clang)-[0-9]+$/ {print $2}'); do
+  case " $roots " in *" ${p%-*} "*) continue;; esac
+  roots="$roots $p"; echo "##BROOT $p"
+done
 old="__OLD__"
 for p in $old; do echo "##BOLD $p"; done
 [ -n "$roots$old" ] || exit 0
