@@ -126,3 +126,37 @@ async def test_nvd_plan_full_then_incremental(any_engine, monkeypatch):
         # a full pass older than a week -> full pass again
         await crud.set_setting(db, sync_mod.NVD_FULL_AT, (datetime.utcnow() - timedelta(days=8)).isoformat())
         assert (await orch._nvd_plan(names))["since"] is None
+
+
+@pytest.mark.asyncio
+async def test_nvd_skipped_within_interval_and_after_error(any_engine, monkeypatch):
+    monkeypatch.setattr(sync_mod.settings, "cve_sync", None, raising=False)
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as db:
+        orch = sync_mod.CVESyncOrchestrator(db)
+        assert await orch._nvd_skip(forced=False) is None  # never synced
+        now = datetime.utcnow()
+        await crud.update_sync_status(db, "nvd", status="success", last_sync_at=now, last_success_at=now)
+        skip = await orch._nvd_skip(forced=False)
+        assert skip["status"] == "success" and skip["skipped"]
+        assert await orch._nvd_skip(forced=True) is None  # the button always runs
+        old = now - timedelta(hours=25)
+        await crud.update_sync_status(db, "nvd", status="success", last_sync_at=old, last_success_at=old)
+        assert await orch._nvd_skip(forced=False) is None
+        await crud.update_sync_status(db, "nvd", status="error", last_sync_at=now - timedelta(minutes=10))
+        assert (await orch._nvd_skip(forced=False))["status"] == "error"
+        await crud.update_sync_status(db, "nvd", status="error", last_sync_at=now - timedelta(hours=2))
+        assert await orch._nvd_skip(forced=False) is None
+
+
+@pytest.mark.asyncio
+async def test_nvd_budget_stops_a_slow_pass(no_sleep):
+    def handler(request):
+        return httpx.Response(200, json={"totalResults": 100000, "vulnerabilities": []})
+    c = nvd.NVDClient()
+    c.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        with pytest.raises(nvd.BudgetExceeded):
+            await c.fetch_recent_cves(30, budget=-1)
+    finally:
+        await c.close()
