@@ -6,3 +6,6 @@
 __pycache__/
 config/config.yaml
 
+
+# pip install . output
+build/
