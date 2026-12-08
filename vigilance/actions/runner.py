@@ -37,6 +37,9 @@ logger = logging.getLogger(__name__)
 KINDS = ("suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on", "ssh_harden", "ssh_unharden")
 SSH_KINDS = ("ssh_off", "ssh_on")
 HARDEN_KINDS = ("ssh_harden", "ssh_unharden")
+# "Rückgängig": the action that undoes each kind. apt actions (suggested, full_upgrade, kernel_cleanup) have
+# none: a downgrade or reinstall is not a safe undo; the way back is the snapshot / backup in Proxmox.
+UNDO = {"ssh_off": "ssh_on", "ssh_on": "ssh_off", "ssh_harden": "ssh_unharden", "ssh_unharden": "ssh_harden"}
 # kinds for which a stopped container is started, updated, scanned and shut down again
 START_KINDS = ("suggested", "full_upgrade")
 STOPPED_NOTE = ("Container ist gestoppt: Vigilance startet ihn, spielt die Updates ein, scannt ihn und fährt ihn "

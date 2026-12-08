@@ -15,7 +15,7 @@ import pytest
 pytestmark = pytest.mark.skipif(os.environ.get("VIGILANCE_E2E") != "1", reason="set VIGILANCE_E2E=1")
 
 PAGES = ["/", "/hosts", "/vulnerabilities", "/vulnerabilities?view=cve&fix=", "/admin/sources",
-         "/admin/exceptions", "/admin/settings", "/vulnerabilities/fixed", "/threats", "/admin/firewall"]
+         "/admin/exceptions", "/admin/settings", "/vulnerabilities/fixed", "/threats", "/admin/firewall", "/admin/actions"]
 
 
 def _free_port():
@@ -302,4 +302,36 @@ def test_host_page_reverts_last_firewall_change(server):
         page.get_by_role("button", name="Zurücknehmen").click()
         page.wait_for_timeout(1000)
         assert reverted and page.get_by_text("Firewall-Änderung durch Vigilance").count() == 0
+        browser.close()
+
+
+def test_action_history_undo_opens_opposite_action(server):
+    """"Rückgängig" in Verwaltung › Aktionen opens the preview of the opposite action for that host."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    base, host_id = server
+    with playwright.sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox"]}
+        if os.environ.get("VIGILANCE_E2E_CHROME"):
+            kwargs["executable_path"] = os.environ["VIGILANCE_E2E_CHROME"]
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1400, "height": 900})
+        run = {"id": 7, "batch_id": "b", "host_id": host_id, "host": "adguard", "kind": "ssh_off", "status": "ok",
+               "commands": [], "skipped": [], "exit_code": 0, "created_by": "admin", "created_at": "2026-12-08T06:00:00Z",
+               "snapshot": None, "snapshot_requested": False, "started_at": None, "finished_at": None,
+               "undo_kind": "ssh_on", "undone_by": None}
+        upgrade = {**run, "id": 6, "kind": "full_upgrade", "undo_kind": None}
+        page.route("**/api/actions?limit=100", lambda r: r.fulfill(json={"busy": False, "runs": [run, upgrade]}))
+        previews = []
+
+        def preview(route):
+            previews.append(route.request.post_data_json)
+            route.fulfill(json={"kind": "ssh_on", "busy": False, "parallel": 4, "backup_storage": None, "hosts": []})
+        page.route("**/api/actions/preview", preview)
+        page.goto(base + "/admin/actions")
+        buttons = page.get_by_role("button", name="Rückgängig")
+        buttons.first.wait_for(timeout=10000)
+        assert buttons.count() == 1  # only the SSH action, not the upgrade
+        buttons.first.click()
+        page.get_by_text("SSH-Dienst einschalten: adguard").wait_for(timeout=10000)
+        assert previews == [{"kind": "ssh_on", "host_ids": [host_id]}]
         browser.close()

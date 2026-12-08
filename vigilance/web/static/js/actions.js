@@ -47,6 +47,15 @@ document.addEventListener("alpine:init", () => {
       this.visible = false;
       if (this.phase !== "preview") window.dispatchEvent(new CustomEvent("vigilance-changed"));
     },
+    // "Rückgängig" on a finished run: open the preview of the opposite action for that host
+    undo(r) {
+      if (!r.undo_kind || !r.host_id) return;
+      clearTimeout(this.timer);
+      this.endBusy();
+      window.dispatchEvent(new CustomEvent("vigilance-changed"));
+      this.open({ kind: r.undo_kind, hostIds: [r.host_id], title: r.host });
+    },
+    undoTitle(r) { return "Rückgängig: " + KIND_LABEL[r.undo_kind] + " auf " + r.host + " (mit Vorschau)"; },
     endBusy() { if (this.busyEnd) { this.busyEnd(); this.busyEnd = null; } },
     kindLabel() {
       if (this.kind === "full_upgrade" && this.hasNode()) return "dist-upgrade auf dem Proxmox-Host";
@@ -56,8 +65,8 @@ document.addEventListener("alpine:init", () => {
     hasVM() { return !!(this.preview && this.runnable().some((h) => h.type === "qemu")); },
     hasNode() { return !!(this.preview && this.preview.hosts.some((h) => h.type === "node")); },
     intro() {
-      if (this.kind === "ssh_off") return "Stoppt den SSH-Server im Container und schaltet ihn beim Start ab. Vigilance braucht ihn im pct-Modus nicht; du kommst mit „pct enter <ID>“ auf dem Proxmox-Host weiter hinein. Rückgängig mit „SSH-Dienst einschalten“ auf der Seite des Hosts.";
-      if (this.kind === "ssh_harden") return "Erlaubt die SSH-Anmeldung nur noch mit Schlüssel: Passwort, Tastatur-Abfrage und leere Passwörter aus, root mit Passwort aus (root mit Schlüssel bleibt). Vigilance schreibt dafür eine eigene Datei in /etc/ssh/sshd_config.d/ und prüft sie vor dem Neuladen. Wer sich bisher mit Passwort anmeldet, braucht vorher einen Schlüssel. Rückgängig mit „SSH-Anmeldung wiederherstellen“ auf der Seite des Hosts.";
+      if (this.kind === "ssh_off") return "Stoppt den SSH-Server im Container und schaltet ihn beim Start ab. Vigilance braucht ihn im pct-Modus nicht; du kommst mit „pct enter <ID>“ auf dem Proxmox-Host weiter hinein. Rückgängig mit „Rückgängig“ unter Verwaltung › Aktionen oder „SSH-Dienst einschalten“ auf der Seite des Hosts.";
+      if (this.kind === "ssh_harden") return "Erlaubt die SSH-Anmeldung nur noch mit Schlüssel: Passwort, Tastatur-Abfrage und leere Passwörter aus, root mit Passwort aus (root mit Schlüssel bleibt). Vigilance schreibt dafür eine eigene Datei in /etc/ssh/sshd_config.d/ und prüft sie vor dem Neuladen. Wer sich bisher mit Passwort anmeldet, braucht vorher einen Schlüssel. Rückgängig mit „Rückgängig“ unter Verwaltung › Aktionen oder „SSH-Anmeldung wiederherstellen“ auf der Seite des Hosts.";
       if (this.kind === "ssh_unharden") return "Entfernt die Datei von Vigilance aus /etc/ssh/sshd_config.d/; danach gelten wieder die eigenen SSH-Einstellungen des Hosts.";
       if (this.kind === "ssh_on") return "Schaltet die zuvor abgeschalteten SSH-Einheiten wieder ein und prüft, dass Port 22 lauscht.";
       if (this.kind === "kernel_cleanup") return "Entfernt die Kernel-Pakete im Container und was dadurch unbenutzt wird (purge --autoremove). Der Container läuft weiter mit dem Kernel des Proxmox-Hosts.";
@@ -145,5 +154,12 @@ document.addEventListener("alpine:init", () => {
     kindLabel(k) { return KIND_LABEL[k] || k; },
     statusLabel(s) { return STATUS[s] || s; },
     statusClass(s) { return { ok: "tag-ok", failed: "tag-crit", running: "tag-upgrade", interrupted: "tag-crit" }[s] || ""; },
+    // undo = the opposite action, through the same dialog (preview, then execute)
+    undo(r) { window.dispatchEvent(new CustomEvent("open-actions", { detail: { kind: r.undo_kind, hostIds: [r.host_id], title: r.host } })); },
+    undoTitle(r) { return "Führt „" + KIND_LABEL[r.undo_kind] + "“ auf " + r.host + " aus; vorher siehst du, was passiert."; },
+    noUndoText(r) {
+      if (r.status !== "ok" || !["suggested", "full_upgrade", "kernel_cleanup"].includes(r.kind)) return "";
+      return "Paket-Änderungen lassen sich nicht per Knopf rückgängig machen" + (r.snapshot ? "; zurück über den Snapshot bzw. die Sicherung in Proxmox." : ".");
+    },
   }));
 });

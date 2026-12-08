@@ -2,9 +2,10 @@
 {% block page_script %}<script defer src="/static/js/actions.js?v={{ asset_version }}"></script>{% endblock %}
 {% block content %}
 {% include "_admin_tabs.html" %}
-<div x-data="actionsHistory" x-cloak>
+<div x-data="actionsHistory" x-cloak @vigilance-changed.window="load()">
   <section class="panel">
     <div class="panel-head"><h2>Ausgeführte Aktionen</h2><span class="muted" x-show="busy">Läuft gerade</span></div>
+    <p class="panel-pad faint">„Rückgängig“ führt die Gegenaktion aus (SSH-Dienst ein/aus, SSH-Anmeldung absichern/wiederherstellen), mit derselben Vorschau wie sonst. Der Knopf steht bei der jeweils neuesten dieser Aktionen eines Hosts. Updates, Upgrades und das Aufräumen des Kernels lassen sich nicht per Knopf zurücknehmen; dafür gibt es den Snapshot bzw. die Sicherung in Proxmox.</p>
     <template x-if="runs && !runs.length">
       <div class="empty"><h3>Noch nichts ausgeführt</h3>
         <p>Updates und das Entfernen von Altpaketen startest du in der <a href="/hosts">Hostliste</a> für alle Container und VMs oder in der Ansicht eines Hosts. Der Proxmox-Host wird nur einzeln und nach ausdrücklicher Bestätigung verändert.</p></div>
@@ -18,13 +19,17 @@
             <td data-label="Host"><a :href="r.host_id ? '/hosts/' + r.host_id : '#'" x-text="r.host"></a></td>
             <td data-label="Aktion" x-text="kindLabel(r.kind)"></td>
             <td data-label="Status"><span class="tag" :class="statusClass(r.status)" x-text="statusLabel(r.status)"></span>
-              <span class="faint" x-show="r.exit_code !== null && r.exit_code !== 0" x-text="'Exit ' + r.exit_code"></span></td>
+              <span class="faint" x-show="r.exit_code !== null && r.exit_code !== 0" x-text="'Exit ' + r.exit_code"></span>
+              <span class="tag" x-show="r.undone_by" x-text="'rückgängig gemacht'"></span></td>
             <td data-label="Von" class="faint" x-text="r.created_by || ''"></td>
-            <td class="right"><button class="btn btn-sm" @click="toggle(r)" x-text="open[r.id] ? 'Schliessen' : 'Details'"></button></td>
+            <td class="right">
+              <button class="btn btn-sm" x-show="r.undo_kind && r.host_id" @click="undo(r)" :disabled="busy" :title="undoTitle(r)">Rückgängig</button>
+              <button class="btn btn-sm" @click="toggle(r)" x-text="open[r.id] ? 'Schliessen' : 'Details'"></button></td>
           </tr>
           <template x-if="open[r.id]">
             <tr class="sub"><td colspan="6">
               <div class="stack">
+                <p class="faint" x-show="noUndoText(r) && !r.snapshot" x-text="noUndoText(r)"></p>
                 <p class="faint" x-show="r.snapshot" x-text="(r.snapshot || '').startsWith('vzdump:') ? 'Vorher Sicherung mit vzdump auf ' + r.snapshot.slice(7) + ' angelegt. Zurück, indem du diese Sicherung in Proxmox wiederherstellst.' : 'Vorher Snapshot ' + r.snapshot + ' angelegt. Zurück in Proxmox mit „Rollback“, solange Vigilance keinen neueren angelegt hat.'"></p>
                 <div class="cmd" x-show="r.commands.length"><code x-text="r.commands.join('\n')"></code></div>
                 <ul class="act-skipped" x-show="r.skipped.length">
@@ -39,4 +44,5 @@
     </table>
   </section>
 </div>
+{% include "_actions.html" %}
 {% endblock %}
