@@ -5,6 +5,17 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.37.0 – 2026-12-08
+
+### Neu
+- **Rückgängig für Aktionen**, wie bei den Firewall-Änderungen: Unter Verwaltung › Aktionen und im
+  Aktionsdialog nach dem Ausführen steht bei „SSH-Dienst abschalten/einschalten“ und „SSH-Anmeldung
+  absichern/wiederherstellen“ ein Knopf „Rückgängig“. Er öffnet die Gegenaktion für denselben Host, mit
+  derselben Vorschau wie sonst. Er erscheint nur bei der neuesten erfolgreichen dieser Aktionen eines Hosts;
+  eine zurückgenommene trägt „rückgängig gemacht“.
+- Updates, Upgrades und „Kernel aufräumen“ bekommen keinen solchen Knopf: ein Downgrade ist kein sicherer
+  Weg zurück. Dafür gibt es weiterhin den Snapshot bzw. die Sicherung in Proxmox; die Details sagen das.
+
 ## 0.36.2 – 2026-12-08
 
 ### Behoben

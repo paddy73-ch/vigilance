@@ -58,7 +58,30 @@ async def available(host_id: Optional[int] = Query(None), db: AsyncSession = Dep
     return {"suggested": await runner.hosts_with_suggestions(db, invs)}
 
 
-def _run_dict(r: ActionRun, with_output: bool = True) -> dict:
+async def _undo_info(db: AsyncSession, runs: List[ActionRun]) -> dict:
+    """Per run id: (undo_kind, undone_by). A finished run of an undoable kind can be undone while it is the
+    newest successful run of its pair (ssh_off/ssh_on, ssh_harden/ssh_unharden) on its host; after that the
+    later run decides the state. ``undone_by`` is the id of the later run that reversed it, if any."""
+    hosts = {r.inventory_id for r in runs if r.kind in runner.UNDO and r.status == "ok" and r.inventory_id}
+    if not hosts:
+        return {}
+    later = (await db.execute(select(ActionRun).where(
+        ActionRun.inventory_id.in_(hosts), ActionRun.status == "ok", ActionRun.kind.in_(list(runner.UNDO)))
+        .order_by(ActionRun.id))).scalars().all()
+    out = {}
+    for r in runs:
+        if r.kind not in runner.UNDO or r.status != "ok" or not r.inventory_id:
+            continue
+        family = {r.kind, runner.UNDO[r.kind]}
+        nxt = next((x for x in later if x.inventory_id == r.inventory_id and x.id > r.id and x.kind in family), None)
+        if nxt is None:
+            out[r.id] = (runner.UNDO[r.kind], None)
+        elif nxt.kind == runner.UNDO[r.kind]:
+            out[r.id] = (None, nxt.id)
+    return out
+
+
+def _run_dict(r: ActionRun, with_output: bool = True, undo: tuple = (None, None)) -> dict:
     iso = lambda d: d.isoformat() + "Z" if d else None  # noqa: E731
     out = {
         "id": r.id, "batch_id": r.batch_id, "host_id": r.inventory_id, "host": r.host_name, "kind": r.kind,
@@ -66,6 +89,7 @@ def _run_dict(r: ActionRun, with_output: bool = True) -> dict:
         "exit_code": r.exit_code, "created_by": r.created_by, "created_at": iso(r.created_at),
         "snapshot": r.snapshot, "snapshot_requested": bool(r.snapshot_requested),
         "started_at": iso(r.started_at), "finished_at": iso(r.finished_at),
+        "undo_kind": undo[0], "undone_by": undo[1],
     }
     if with_output:
         out["output"] = r.output
@@ -101,7 +125,9 @@ async def list_runs(batch_id: Optional[str] = Query(None), limit: int = Query(50
     if batch_id:
         stmt = select(ActionRun).where(ActionRun.batch_id == batch_id).order_by(ActionRun.id)
     runs = (await db.execute(stmt)).scalars().all()
-    return {"busy": runner.is_busy(), "runs": [_run_dict(r, with_output=bool(batch_id)) for r in runs]}
+    undo = await _undo_info(db, runs)
+    return {"busy": runner.is_busy(),
+            "runs": [_run_dict(r, with_output=bool(batch_id), undo=undo.get(r.id, (None, None))) for r in runs]}
 
 
 @router.get("/actions/{run_id}")
@@ -110,4 +136,4 @@ async def get_run(run_id: int, db: AsyncSession = Depends(get_db),
     run = await db.get(ActionRun, run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Aktion nicht gefunden")
-    return _run_dict(run)
+    return _run_dict(run, undo=(await _undo_info(db, [run])).get(run.id, (None, None)))

@@ -566,3 +566,38 @@ async def test_available_includes_stopped_containers(client, monkeypatch):
     monkeypatch.setattr(runner, "hosts_with_suggestions", fake)
     await client.get("/api/actions/available")
     assert "box" in seen  # the stopped container of the test data
+
+
+@pytest.mark.asyncio
+async def test_undo_offered_for_newest_reversible_run(client, any_engine):
+    """"Rückgängig" like the firewall changes: only SSH actions, only the newest of each pair per host."""
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    a, b = client.hosts["adguard"], client.hosts["box"]
+    async with maker() as db:
+        def run(inv, kind, status="ok"):
+            r = ActionRun(batch_id="b-" + kind, inventory_id=inv.id, host_name=inv.name, kind=kind, status=status)
+            db.add(r)
+            return r
+        off = run(a, "ssh_off")
+        harden = run(a, "ssh_harden")
+        on = run(a, "ssh_on")            # reverses "off"
+        upgrade = run(a, "full_upgrade")  # apt: never offered
+        failed = run(b, "ssh_unharden", status="failed")
+        unharden_b = run(b, "ssh_unharden")
+        await db.commit()
+    runs = {r["id"]: r for r in (await client.get("/api/actions")).json()["runs"]}
+    assert runs[off.id]["undo_kind"] is None and runs[off.id]["undone_by"] == on.id
+    assert runs[on.id]["undo_kind"] == "ssh_off" and runs[on.id]["undone_by"] is None
+    assert runs[harden.id]["undo_kind"] == "ssh_unharden"  # other pair: unaffected by ssh_on
+    assert runs[upgrade.id]["undo_kind"] is None and runs[upgrade.id]["undone_by"] is None
+    assert runs[failed.id]["undo_kind"] is None
+    assert runs[unharden_b.id]["undo_kind"] == "ssh_harden"  # per host
+    single = (await client.get(f"/api/actions/{on.id}")).json()
+    assert single["undo_kind"] == "ssh_off"
+    batch = (await client.get("/api/actions?batch_id=b-ssh_on")).json()["runs"]
+    assert batch[0]["undo_kind"] == "ssh_off"
+
+
+def test_undo_pairs_are_symmetric():
+    assert all(runner.UNDO[runner.UNDO[k]] == k for k in runner.UNDO)
+    assert not set(runner.UNDO) & {"suggested", "full_upgrade", "kernel_cleanup"}
