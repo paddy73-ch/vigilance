@@ -5,6 +5,19 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+## 0.36.2 – 2026-12-08
+
+### Behoben
+- **NVD-Abgleich bremste den Scan:** NVD wird nach einem erfolgreichen Abgleich erst nach 24 Stunden wieder
+  gefragt (Einstellung `cve_sync.nvd.interval_hours`); die gespeicherten NVD-Einträge werden in der
+  Zwischenzeit weiter verwendet. Nach einem Fehler gibt es den nächsten Versuch nach einer Stunde. Der Knopf
+  „CVE-Daten abgleichen“ für NVD läuft immer.
+- Zeitbudget: Ein Abgleich von nur den Änderungen bricht nach 5 Minuten ab, ein vollständiger Durchlauf nach
+  25 Minuten (Wartezeiten bei NVD-Rate-Limits). Der Scan hängt dann nicht mehr daran; der nächste Versuch
+  beginnt von vorn.
+- Im Scan-Protokoll steht beim NVD-Schritt, ob nur Änderungen oder ein vollständiger Durchlauf geholt wurden;
+  das Log zeigt Seite für Seite den Fortschritt.
+
 ## 0.36.1 – 2026-12-08
 
 ### Behoben

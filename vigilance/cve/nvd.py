@@ -21,6 +21,10 @@ class IncrementalRejected(Exception):
     """NVD refused the lastModified window (e.g. the host clock is ahead): do a full pass instead."""
 
 
+class BudgetExceeded(Exception):
+    """The pass used up its time budget (rate-limit waits); nothing is stored, the next run starts again."""
+
+
 # NVD accepts at most 120 days between lastModStartDate and lastModEndDate
 MAX_MODIFIED_WINDOW = timedelta(days=120)
 
@@ -138,12 +142,13 @@ class NVDClient:
     @retry(
         wait=wait_exponential(multiplier=1, min=30, max=120),
         stop=stop_after_attempt(3),
-        retry=retry_if_not_exception_type(IncrementalRejected),
+        retry=retry_if_not_exception_type((IncrementalRejected, BudgetExceeded)),
         reraise=True,
     )
     async def fetch_recent_cves(self, days: int = 30, max_pages: int = 0,
                                 keep: Optional[Callable[[CVEData], bool]] = None,
-                                modified_since: Optional[datetime] = None) -> List[CVEData]:
+                                modified_since: Optional[datetime] = None,
+                                budget: Optional[float] = None) -> List[CVEData]:
         """Fetch CVEs from NVD from the last N days.
         
         Args:
@@ -168,9 +173,13 @@ class NVDClient:
         # Fetch the current page instead; the API itself supplies the latest records.
         latest_only = True
 
+        t0 = time.monotonic()
         while True:
             if max_pages and pages_fetched >= max_pages:
                 break
+            if budget and time.monotonic() - t0 > budget:
+                raise BudgetExceeded(f"NVD: nach {time.monotonic() - t0:.0f} s und {pages_fetched} Seiten abgebrochen "
+                                     "(Zeitbudget; vermutlich bremst NVD)")
             
             params = {"startIndex": start_index, "resultsPerPage": results_per_page}
             if modified_since is not None:
@@ -218,6 +227,8 @@ class NVDClient:
             total_results = data.get("totalResults", 0)
             del data, vulns
             pages_fetched += 1
+            logger.info("NVD page %d of %d done (%.0f s)", pages_fetched,
+                        max(1, -(-total_results // results_per_page)), time.monotonic() - t0)
             
             if fallback_latest or latest_only:
                 # For latest_only, fetch all pages (not just first one)
@@ -321,11 +332,12 @@ class NVDClient:
 
 async def sync_nvd(days: int = 30, max_pages: int = 0,
                    keep: Optional[Callable[[CVEData], bool]] = None,
-                   modified_since: Optional[datetime] = None) -> List[CVEData]:
+                   modified_since: Optional[datetime] = None,
+                   budget: Optional[float] = None) -> List[CVEData]:
     """Sync CVEs from NVD; ``keep`` filters page by page, ``modified_since`` limits the pass to changes
     (see fetch_recent_cves)."""
     client = NVDClient()
     try:
-        return await client.fetch_recent_cves(days, max_pages, keep, modified_since)
+        return await client.fetch_recent_cves(days, max_pages, keep, modified_since, budget)
     finally:
         await client.close()

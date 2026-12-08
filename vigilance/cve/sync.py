@@ -41,6 +41,9 @@ NVD_FULL_PASS_EVERY = timedelta(days=7)
 NVD_FULL_AT = "nvd.full_pass_at"
 NVD_FULL_NAMES = "nvd.full_pass_names"
 NVD_SYNCED_FROM = "nvd.synced_from"
+NVD_BUDGET_INCREMENTAL = 300.0   # seconds; a changes-only pass is a page or two
+NVD_BUDGET_FULL = 1500.0         # a full pass, rate-limit waits included
+NVD_RETRY_AFTER_ERROR = timedelta(hours=1)
 MAX_INDIVIDUAL_NOTIFICATIONS = 20
 
 
@@ -168,7 +171,8 @@ class CVESyncOrchestrator:
             start("ubuntu", lambda: sync_ubuntu(releases))
 
         nvd_plan = None
-        if "nvd" in wanted:
+        nvd_skip = await self._nvd_skip(forced=bool(sources)) if "nvd" in wanted else None
+        if "nvd" in wanted and not nvd_skip:
             nvd_plan = await self._nvd_plan(names)
             cfg = settings.cve_sync.nvd if settings.cve_sync else {}
             keep = (lambda c: cve_affects_names(c, names)) if names is not None else None
@@ -177,11 +181,13 @@ class CVESyncOrchestrator:
                 since = nvd_plan["since"]
                 if since is not None:
                     try:
-                        return await sync_nvd(30, keep=keep, modified_since=since)
+                        progress.begin("nvd", "nur Änderungen seit " + since.strftime("%d.%m. %H:%M"))
+                        return await sync_nvd(30, keep=keep, modified_since=since, budget=NVD_BUDGET_INCREMENTAL)
                     except IncrementalRejected as exc:
                         logger.info("NVD: %s; doing a full pass", exc)
                         nvd_plan["since"] = None
-                return await sync_nvd(30, max_pages=cfg.get("max_pages", 0), keep=keep)
+                progress.begin("nvd", "vollständiger Durchlauf")
+                return await sync_nvd(30, max_pages=cfg.get("max_pages", 0), keep=keep, budget=NVD_BUDGET_FULL)
             start("nvd", run_nvd)
 
         def fetched(source: str):
@@ -225,6 +231,8 @@ class CVESyncOrchestrator:
 
             # last: NVD is the slowest source (a full pass is ~170 pages at one request per second with a
             # key, per 6 s without); changes only since the last run are usually one page
+            if nvd_skip:
+                results["nvd"] = nvd_skip
             if "nvd" in fetches:
                 results["nvd"] = await self._sync_source("nvd", fetched("nvd"), names)
                 if results["nvd"].get("status") == "success":
@@ -247,6 +255,30 @@ class CVESyncOrchestrator:
         await self.db.commit()
         await self._notify(self.last_match)
         return results
+
+    async def _nvd_skip(self, forced: bool) -> Optional[dict]:
+        """NVD changes slowly and is the slowest source: after a successful run it is asked again only after
+        ``interval_hours`` (default 24, config cve_sync.nvd), after an error only after an hour. The button
+        "CVE-Daten abgleichen" for NVD (``forced``) always runs. A skipped run counts as successful, so the
+        stored NVD advisories stay in use."""
+        if forced:
+            return None
+        status = await crud.get_sync_status(self.db, "nvd")
+        if not status:
+            return None
+        now = datetime.utcnow()
+        cfg = (settings.cve_sync.nvd if settings.cve_sync else {}) or {}
+        every = timedelta(hours=float(cfg.get("interval_hours") or 24))
+        if status.status == "success" and status.last_success_at and now - status.last_success_at < every:
+            nxt = status.last_success_at + every
+            logger.info("NVD: skipped, last successful run %s (next after %s UTC)", status.last_success_at, nxt)
+            return {"status": "success", "count": 0, "skipped": True,
+                    "message": f"NVD übersprungen: zuletzt abgeglichen, nächster Abgleich ab {nxt:%d.%m. %H:%M} UTC"}
+        if status.status == "error" and status.last_sync_at and now - status.last_sync_at < NVD_RETRY_AFTER_ERROR:
+            logger.info("NVD: skipped, failed at %s; trying again after an hour", status.last_sync_at)
+            return {"status": "error", "count": 0, "skipped": True,
+                    "error": "NVD: letzter Abgleich schlug fehl, nächster Versuch nach einer Stunde"}
+        return None
 
     async def _nvd_plan(self, names: Optional[Set[str]]) -> dict:
         """{"since": datetime or None (full pass), "started": now}."""
