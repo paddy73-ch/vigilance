@@ -22,7 +22,7 @@
               <span class="faint" x-show="r.exit_code !== null && r.exit_code !== 0" x-text="'Exit ' + r.exit_code"></span>
               <span class="tag" x-show="r.undone_by" x-text="'rückgängig gemacht'"></span></td>
             <td data-label="Von" class="faint" x-text="r.created_by || ''"></td>
-            <td class="right">
+            <td class="right row-btns">
               <button class="btn btn-sm" x-show="r.undo_kind && r.host_id" @click="undo(r)" :disabled="busy" :title="undoTitle(r)">Rückgängig</button>
               <button class="btn btn-sm" @click="toggle(r)" x-text="open[r.id] ? 'Schliessen' : 'Details'"></button></td>
           </tr>

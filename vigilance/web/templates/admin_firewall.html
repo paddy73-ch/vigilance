@@ -22,7 +22,7 @@
             </template></td>
             <td data-label="Status"><span class="tag" :class="statusClass(c.status)" x-text="statusLabel(c)"></span></td>
             <td data-label="Von" class="faint" x-text="c.created_by || ''"></td>
-            <td class="right">
+            <td class="right row-btns">
               <button class="btn btn-sm" x-show="c.status === 'pending'" @click="confirm(c)">Behalten</button>
               <button class="btn btn-sm" x-show="c.status === 'pending' || c.status === 'confirmed'" @click="revert(c)" :disabled="busy">Rückgängig</button>
               <button class="btn btn-sm" @click="open[c.id] = !open[c.id]" x-text="open[c.id] ? 'Schliessen' : 'Details'"></button>

@@ -286,6 +286,8 @@ details.fold > summary .muted { font-weight: 400; }
 .board.nested { padding: 10px 0 0; }
 .lg-patch { background: var(--high); } .lg-nofix { background: var(--faint); } .lg-fixed { background: var(--ok); }
 .right { text-align: right; }
+/* several buttons in a table row: side by side on one line, the last one (Details) on the right */
+.rows td.row-btns { white-space: nowrap; width: 1%; }
 .row-flex { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 /* ---------- responsive ---------- */
