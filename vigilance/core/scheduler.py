@@ -15,7 +15,9 @@ the settings page (``reschedule_jobs()``).
 """
 
 import asyncio
+import json
 import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional, Sequence
@@ -24,7 +26,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from vigilance.config import settings
-from vigilance.core import schedule
+from vigilance.core import progress, schedule
 from vigilance.core.notifications import get_digest_queue, notify_digest
 from vigilance.cve.sync import CVESyncOrchestrator
 from vigilance.database import crud
@@ -49,12 +51,15 @@ async def run_pipeline(
         async with async_session_maker() as db:
             run_id = scan_run_id
             result = None
+            t0 = time.monotonic()
             try:
                 if with_scan:
                     if run_id is None:
                         run = await crud.create_scan_run(db, "full" if full else "incremental")
                         await db.commit()
                         run_id = run.id
+                    progress.start(run_id)
+                    logger.info("Scan #%s started", run_id)
                     result = await DiscoveryOrchestrator(db).discover_all(run_id)
                     await db.commit()
 
@@ -62,27 +67,40 @@ async def run_pipeline(
                 sync_results = await sync.sync_all(sources=sources, scan_run_id=run_id if with_scan else None)
 
                 if with_scan:
+                    try:  # the router is read after each scan (only if configured)
+                        from vigilance.discovery import router
+                        async with progress.step("router"):
+                            await router.refresh(db)
+                    except Exception as exc:
+                        logger.warning("Router check failed: %s", exc)
+                    steps = progress.finish()
                     await crud.complete_scan_run(
                         db, run_id, "completed",
                         nodes_scanned=result.nodes_scanned,
                         tools_found=result.tools_found,
                         new_findings=sync.last_match.new if sync.last_match else 0,
+                        phases=json.dumps(steps),
                     )
                     await db.commit()
+                    logger.info("Scan #%s finished in %.0f s (%s)", run_id, time.monotonic() - t0,
+                                progress.summary(steps))
                 logger.info("Pipeline finished (scan=%s): %s", with_scan, sync.last_match)
-                if with_scan:
-                    try:  # the router is read after each scan (only if configured)
-                        from vigilance.discovery import router
-                        await router.refresh(db)
-                    except Exception as exc:
-                        logger.warning("Router check failed: %s", exc)
                 return sync_results
-            except Exception as e:
-                logger.exception("Pipeline failed (scan=%s): %s", with_scan, e)
+            except BaseException as e:  # also a cancelled task (shutdown): the run must not stay "running"
+                if isinstance(e, Exception):
+                    logger.exception("Pipeline failed (scan=%s): %s", with_scan, e)
                 if with_scan and run_id is not None:
-                    await db.rollback()
-                    await crud.complete_scan_run(db, run_id, "failed", error_message=str(e))
-                    await db.commit()
+                    steps = progress.finish()
+                    try:
+                        await db.rollback()
+                        await crud.complete_scan_run(db, run_id, "failed",
+                                                     error_message=str(e) or e.__class__.__name__,
+                                                     phases=json.dumps(steps))
+                        await db.commit()
+                    except Exception as exc:
+                        logger.error("Could not record the failed scan #%s: %s", run_id, exc)
+                    logger.info("Scan #%s failed after %.0f s (%s)", run_id, time.monotonic() - t0,
+                                progress.summary(steps))
                 raise
 
 
@@ -282,10 +300,12 @@ async def lifespan(app):
         from vigilance.core import runtime_settings
         await runtime_settings.load(db)  # Gotify and CVE sources as set in the UI
         await schedule.load(db)  # fixed times for scan / CVE sync
-    # Remediation runs that were cut off by a restart
+    # Remediation runs and scans that were cut off by a restart
     from vigilance.actions.runner import mark_interrupted
     async with async_session_maker() as db:
         if await mark_interrupted(db):
+            await db.commit()
+        if await crud.fail_running_scans(db, "Abgebrochen (Neustart während des Scans)"):
             await db.commit()
     await start_scheduler()
     logger.info(

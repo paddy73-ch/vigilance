@@ -5,7 +5,7 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
-## 0.35.1 – 2026-12-07
+## 0.36.1 – 2026-12-08
 
 ### Behoben
 - **Compiler ohne Meta-Paket:** Die Frage „Werden diese Werkzeuge noch gebraucht?“ erschien nur, wenn
@@ -13,6 +13,45 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   oder `gcc-12`, die ein Setup-Skript als Build-Abhängigkeit ohne das Paket `gcc` installiert (z. B. im
   Vaultwarden-Container), blieben unbemerkt. Der Scan erkennt jetzt auch `gcc-NN`, `g++-NN` und `clang-NN`,
   sofern das zugehörige Meta-Paket nicht schon erfasst ist.
+
+## 0.36.0 – 2026-12-07
+
+### Schneller
+- **NVD lädt nur noch Änderungen:** Seit 0.31.2 (3. Dezember) holte jeder Scan die ganze NVD, rund
+  170 Seiten zu je 2000 CVEs, und filterte sie danach auf die installierten Pakete. Das machte etwa vier von
+  fünf Minuten eines Scans aus, mit Wartezeiten bei NVD-Rate-Limits auch über zehn Minuten. Jetzt fragt der
+  Abgleich NVD nur nach CVEs, die seit dem letzten erfolgreichen Abgleich geändert wurden (meist eine Seite).
+  Ein vollständiger Durchlauf läuft weiterhin einmal pro Woche und sobald ein Paket auftaucht, nach dem der
+  letzte vollständige Durchlauf nicht gefiltert hat. Lehnt NVD das Zeitfenster ab (z. B. weil die Uhr vorgeht),
+  folgt ein vollständiger Durchlauf.
+- Die CVE-Quellen (OSV, Debian, Ubuntu, GitHub Advisories, Tailscale, NVD) laden gleichzeitig; gespeichert wird
+  weiterhin nacheinander.
+- Der Proxmox-Host wird zusammen mit den Containern und VMs gelesen, nicht mehr danach.
+
+### Neu
+- **Fortschritt des Scans** in der Übersicht: welcher Schritt läuft, wie lange schon, wie viele Hosts gelesen
+  sind und welche gerade.
+- Tooltip auf „Jetzt scannen“ mit der Dauer des letzten Scans.
+- **Verwaltung › Scan-Protokoll:** Start, Dauer, Status und Ergebnis jedes Scans, mit der Dauer der einzelnen
+  Schritte. Zusätzlich im Log: `Scan #N finished in … s (hosts … s, osv … s, nvd … s, …)` und die drei
+  langsamsten Hosts.
+
+### Behoben
+- Scans, die ein Neustart unterbrochen hat, blieben für immer „läuft“. Sie werden beim Start als
+  abgebrochen markiert (Migration 011 räumt die alten auf).
+
+### Geändert
+- **Rückmeldung und Bewegung nach Apples Design-Prinzipien:** Knöpfe, Chips und Kacheln reagieren beim
+  Drücken (leichtes Einsinken), nicht erst nach dem Loslassen. Hover-Effekte gelten nur noch mit Maus und
+  bleiben auf dem Handy nicht hängen. Der Detail-Drawer gleitet von rechts herein und dorthin zurück; der
+  Fokus springt beim Öffnen auf „Schliessen“ und danach zurück zum Auslöser. Dialoge und Meldungen blenden
+  weich ein, Meldungen auch wieder aus; Fehlermeldungen werden Screenreadern sofort vorgelesen.
+  Hell/Dunkel wechselt mit weicher Überblendung, wo der Browser das kann. Bei „Bewegung reduzieren“ entfällt
+  alles davon.
+- **iPhone:** Die untere Navigation und die Meldungen liegen über dem Home-Balken, kein grauer Tipp-Blitz mehr.
+- **Schriftgrössen in rem:** Eine grössere Schrift im Browser oder System wirkt jetzt auch in Vigilance.
+  Grosse Überschriften etwas enger, kleine Beschriftungen etwas weiter gesetzt.
+- **Hoher Kontrast:** Mit „Kontrast erhöhen“ werden Linien und Rahmen kräftiger.
 
 ## 0.35.0 – 2026-12-07
 

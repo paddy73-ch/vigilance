@@ -1,6 +1,7 @@
+import json
 from datetime import datetime
 from typing import List, Optional, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from vigilance import __version__ as APP_VERSION
 
@@ -97,6 +98,24 @@ class ScanRunResponse(BaseModel):
     tools_found: int
     new_findings: int
     error_message: Optional[str] = None
+    phases: Optional[list] = None  # steps with their duration in seconds (scan log)
+    duration_seconds: Optional[float] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_run(cls, obj):
+        if isinstance(obj, dict):
+            return obj
+        data = {k: getattr(obj, k, None) for k in (
+            "id", "scan_type", "status", "started_at", "completed_at", "nodes_scanned", "tools_found",
+            "new_findings", "error_message")}
+        try:
+            data["phases"] = json.loads(obj.phases) if getattr(obj, "phases", None) else None
+        except ValueError:
+            data["phases"] = None
+        if data["started_at"] and data["completed_at"]:
+            data["duration_seconds"] = round((data["completed_at"] - data["started_at"]).total_seconds(), 1)
+        return data
 
     class Config:
         from_attributes = True

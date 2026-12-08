@@ -105,6 +105,7 @@ class ScanRun(Base):
     tools_found: Mapped[int] = mapped_column(Integer, default=0)
     new_findings: Mapped[int] = mapped_column(Integer, default=0)
     error_message: Mapped[Optional[str]] = mapped_column(Text)
+    phases: Mapped[Optional[str]] = mapped_column(Text)  # JSON: [{"key", "label", "seconds", "detail"}]
 
     __table_args__ = (
         Index("idx_scan_runs_type", "scan_type"),

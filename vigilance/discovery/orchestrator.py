@@ -10,6 +10,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vigilance.config import settings
+from vigilance.core import progress
 from vigilance.database import crud
 from vigilance.database.models import (
     ActionRun,
@@ -99,6 +100,7 @@ class DiscoveryOrchestrator:
     async def _discover_proxmox_node(self, node: ProxmoxNode, scan_run_id: int, result: ScanResult):
         """Discover LXC containers on a Proxmox node via API, then SSH into each."""
         async with ProxmoxClient(node) as client:
+            progress.begin("prepare", node.name)
             # Get LXCs only (skip QEMU VMs)
             lxcs = await client.get_lxcs(node.name)
 
@@ -133,12 +135,12 @@ class DiscoveryOrchestrator:
                 await self._process_inventory_target(node, vtype, lxc, scan_run_id, result)
 
             vm_ids = await self._discover_vms(client, node, scan_run_id, result)
+            await self._scan_node_host(node, scan_run_id, result)  # queued with the guests
+            progress.end("prepare")
             await self._run_pending(scan_run_id, result)
             await self._remove_deleted_guests(node, "lxc", {lxc.vmid for lxc in lxcs})
             if vm_ids is not None:
                 await self._remove_deleted_guests(node, "qemu", vm_ids)
-
-        await self._scan_node_host(node, scan_run_id, result)
 
     async def _discover_vms(self, client: ProxmoxClient, node: ProxmoxNode, scan_run_id: int, result: ScanResult):
         """VMs listed under the node's `vms:` in config.yaml are scanned like the containers. All other
@@ -244,7 +246,8 @@ class DiscoveryOrchestrator:
         return None
 
     async def _scan_node_host(self, node: ProxmoxNode, scan_run_id: int, result: ScanResult):
-        """Scan the Proxmox host itself (inventory type "node", vmid 0) if enabled in the config."""
+        """Scan the Proxmox host itself (inventory type "node", vmid 0) if enabled in the config. It is
+        queued with the guests, so it is read at the same time as them (_run_pending)."""
         node_config = next((c for c in settings.proxmox_nodes if c.name == node.name), None)
         if not node_config or not node_config.scan_host or not node_config.ssh_host:
             return
@@ -255,7 +258,9 @@ class DiscoveryOrchestrator:
         ssh_config = self._get_ssh_config_for_target(node, inventory)
         ssh_config["user"] = node_config.host_user
         result.nodes_scanned += 1
-        await self._run_ssh_discovery(inventory, ssh_config, scan_run_id, result)
+        if not hasattr(self, "_pending"):
+            self._pending = []
+        self._pending.append((inventory, ssh_config, node.name))
 
     async def _record_vm_not_scanned(self, client: ProxmoxClient, node: ProxmoxNode, vm):
         """A VM that is not listed for scanning: keep name, state and whether it is an unsupported system
@@ -491,21 +496,33 @@ class DiscoveryOrchestrator:
         limit = asyncio.Semaphore(max(1, int(settings.ssh_parallel_jobs or 1)))
         started = datetime.utcnow()
 
+        timings = {}
+
         async def fetch(inventory, ssh_config, node_name):
             async with limit:
+                progress.host_started(inventory.name)
+                t0 = datetime.utcnow()
                 try:
                     return await asyncio.to_thread(asyncio.run, self._fetch(
                         ssh_config, inventory.type, inventory.vmid, node_name, autoinstall and inventory.type == "lxc"))
                 except Exception as exc:  # one broken host must not stop the others
                     logger.exception("Scan of %s failed", inventory.name)
                     return {"os_info": None, "error": f"Scan fehlgeschlagen: {exc}"}
+                finally:
+                    timings[inventory.name] = (datetime.utcnow() - t0).total_seconds()
+                    progress.host_done(inventory.name)
 
-        fetched = await asyncio.gather(*(fetch(inv, cfg, name) for inv, cfg, name in pending))
-        for (inventory, _cfg, _name), data in zip(pending, fetched):
-            inventory.last_scan_at = started
-            await self._save_fetched(inventory, data, scan_run_id, result)
-        logger.info("Fetched %d hosts in %.1f s (%s parallel)", len(pending),
-                    (datetime.utcnow() - started).total_seconds(), settings.ssh_parallel_jobs)
+        progress.hosts_queued(len(pending))
+        async with progress.step("hosts", f"{len(pending)} Hosts, {settings.ssh_parallel_jobs} gleichzeitig"):
+            fetched = await asyncio.gather(*(fetch(inv, cfg, name) for inv, cfg, name in pending))
+        with progress.step("save"):
+            for (inventory, _cfg, _name), data in zip(pending, fetched):
+                inventory.last_scan_at = started
+                await self._save_fetched(inventory, data, scan_run_id, result)
+        slowest = sorted(timings.items(), key=lambda kv: -kv[1])[:3]
+        logger.info("Fetched %d hosts in %.1f s (%s parallel); slowest: %s", len(pending),
+                    (datetime.utcnow() - started).total_seconds(), settings.ssh_parallel_jobs,
+                    ", ".join(f"{n} {t:.0f} s" for n, t in slowest))
 
     async def _save_docker_discovery(
         self,
