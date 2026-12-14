@@ -32,7 +32,7 @@ document.addEventListener("alpine:init", () => {
         snapshot: true, excluded: [] });
       try {
         this.preview = await V.api("/api/actions/preview", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind: this.kind, host_ids: this.hostIds, packages: this.packages }) });
+          body: JSON.stringify({ kind: this.kind, host_ids: this.hostIds, packages: this.packages || undefined }) });
         // hosts Proxmox cannot snapshot get a vzdump backup instead (see runner)
         this.noSnap = this.preview.hosts.filter((h) => h.snapshot_possible === false).map((h) => h.host_id);
         this.excluded = [];
@@ -109,7 +109,7 @@ document.addEventListener("alpine:init", () => {
       this.starting = true;
       try {
         const r = await V.api("/api/actions", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind: this.kind, host_ids: this.chosen().map((h) => h.host_id), packages: this.packages, confirm_host: this.confirmHost,
+          body: JSON.stringify({ kind: this.kind, host_ids: this.chosen().map((h) => h.host_id), packages: this.packages || undefined, confirm_host: this.confirmHost,
                                  snapshot: this.snapshot }) });
         this.batchId = r.batch_id;
         this.phase = "running";
