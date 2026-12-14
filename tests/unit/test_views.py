@@ -566,7 +566,7 @@ async def test_restriction_ssh_in_pct_container(client, any_engine, monkeypatch,
 async def test_action_preview_reports_backup_storage(client, monkeypatch):
     from vigilance.actions import runner
 
-    async def fake_preview(db, invs, kind):
+    async def fake_preview(db, invs, kind, packages=None):
         return []
     monkeypatch.setattr(runner, "preview", fake_preview)
     r = await client.post("/api/actions/preview", json={"kind": "ssh_off", "host_ids": [client.hosts["adguard"].id]},

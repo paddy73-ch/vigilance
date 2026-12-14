@@ -601,3 +601,27 @@ async def test_undo_offered_for_newest_reversible_run(client, any_engine):
 def test_undo_pairs_are_symmetric():
     assert all(runner.UNDO[runner.UNDO[k]] == k for k in runner.UNDO)
     assert not set(runner.UNDO) & {"suggested", "full_upgrade", "kernel_cleanup"}
+
+
+@pytest.mark.asyncio
+async def test_plan_pkg_upgrade_only_picked_candidates(client, any_engine, monkeypatch):
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as db:
+        inv = await db.get(Inventory, client.hosts["adguard"].id)
+        inv.upgrade_check = json.dumps({"lists_at": None, "candidates": {"pve-manager": "9.1.2", "curl": "8.14.1-2"}})
+        await db.commit()
+        p = await runner.plan(db, inv, "pkg_upgrade", ["pve-manager", "nothing-here", "Bad;rm"])
+        assert p["commands"][0] == "apt-get update"
+        assert p["commands"][1].endswith("--only-upgrade pve-manager")
+        assert {s["package"] for s in p["skipped"]} == {"nothing-here", "Bad;rm"}
+        none = await runner.plan(db, inv, "pkg_upgrade", [])
+        assert none["commands"] == []
+
+
+def test_pending_updates_lists_only_updates_without_finding():
+    from vigilance.api.routes.views import pending_updates
+    check = json.dumps({"candidates": {"pve-manager": "9.1.2", "curl": "8.14.1-2", "zfsutils": "2.3"}})
+    out = pending_updates(check, {"pve-manager": "9.1.1"}, {"curl"})
+    assert out == [{"package": "pve-manager", "installed": "9.1.1", "candidate": "9.1.2"},
+                   {"package": "zfsutils", "installed": None, "candidate": "2.3"}]
+    assert pending_updates(None, {}, set()) == []

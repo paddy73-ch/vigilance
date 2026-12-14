@@ -11,6 +11,8 @@ document.addEventListener("alpine:init", () => {
     error: null,
     open: {},
     suggested: null, // true/false once checked
+    picked: [],      // "Weitere Updates": packages ticked for "Pakete aktualisieren"
+    pickAll(on) { this.picked = on ? this.h.pending_updates.map((u) => u.package) : []; },
     fw: null,        // newest firewall change by Vigilance on this host that is still in force
     fwBusy: false, fwConflict: null,
     async init() {
@@ -19,7 +21,7 @@ document.addEventListener("alpine:init", () => {
       if (location.hash) this.$nextTick(() => { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); });
     },
     async load() {
-      try { this.h = await V.api("/api/hosts/" + id); document.title = this.h.name + " – Vigilance"; }
+      try { this.h = await V.api("/api/hosts/" + id); this.picked = this.picked.filter((p) => this.h.pending_updates.some((u) => u.package === p)); document.title = this.h.name + " – Vigilance"; }
       catch (e) { this.error = e.message; }
       try { this.suggested = (await V.api("/api/actions/available?host_id=" + id)).suggested.length > 0; }
       catch (e) { this.suggested = false; }

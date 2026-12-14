@@ -5,6 +5,13 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Neu
+- **Weitere Updates einzeln aktualisieren:** Updates, zu denen es keinen Befund gibt (auf dem Proxmox-Host vor
+  allem `pve-*` und `proxmox-*`), standen bisher nur im Gesamt-Upgrade (dist-upgrade). Die Seite des Hosts
+  zeigt sie jetzt unter „Weitere Updates“ mit installierter und verfügbarer Version. Du wählst Pakete aus und
+  startest „Pakete aktualisieren“: mit Simulation vorher, auf dem Proxmox-Host mit ausdrücklicher Bestätigung
+  und über die sudo-Regel für apt-get, in Containern und VMs mit Snapshot wie sonst.
+
 ## 0.37.1 – 2026-12-08
 
 ### Geändert

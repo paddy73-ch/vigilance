@@ -157,10 +157,36 @@
           <div class="cmd" x-show="h.build_tools.suggested_command"><code x-text="h.build_tools.suggested_command"></code><button class="btn btn-sm" @click="V.copy(h.build_tools.suggested_command)">Kopieren</button></div>
         </section>
       </template>
+      <template x-if="h.pending_updates && h.pending_updates.length && ['lxc', 'qemu', 'node'].includes(h.type) && h.status === 'running'">
+        <section class="panel" id="pending-updates">
+          <div class="panel-head"><h2>Weitere Updates</h2><span class="muted" x-text="V.plural(h.pending_updates.length, 'Paket', 'Pakete')"></span></div>
+          <p class="panel-pad muted" x-text="h.type === 'node'
+            ? 'Die Paketquellen des Proxmox-Hosts bieten diese Updates an, zu denen Vigilance keinen Befund hat (Proxmox-Pakete haben keine Sicherheitsdaten). Du wählst, welche Pakete Vigilance einzeln aktualisiert; vorher siehst du eine Simulation und bestätigst ausdrücklich.'
+            : 'Die Paketquellen bieten diese Updates an, zu denen Vigilance keinen Befund hat. Du wählst, welche Pakete Vigilance einzeln aktualisiert; vorher siehst du eine Simulation.'"></p>
+          <table class="rows">
+            <thead><tr><th><input type="checkbox" aria-label="Alle wählen" :checked="picked.length === h.pending_updates.length" @change="pickAll($event.target.checked)"></th><th>Paket</th><th>Installiert</th><th>Verfügbar</th></tr></thead>
+            <tbody>
+              <template x-for="u in h.pending_updates" :key="u.package">
+                <tr>
+                  <td><input type="checkbox" :value="u.package" x-model="picked" :aria-label="u.package + ' wählen'"></td>
+                  <td x-text="u.package"></td>
+                  <td class="ver" x-text="u.installed || ''"></td>
+                  <td class="ver" x-text="u.candidate"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+          <div class="panel-pad action-bar">
+            <button class="btn btn-primary" :disabled="!picked.length"
+                    @click="$dispatch('open-actions', { kind: 'pkg_upgrade', hostIds: [h.id], title: h.name, packages: picked })"
+                    x-text="picked.length ? V.plural(picked.length, 'Paket', 'Pakete') + ' aktualisieren' : 'Pakete wählen'"></button>
+          </div>
+        </section>
+      </template>
       <template x-if="h.type === 'node'">
         <div class="panel panel-pad note-node">
           <h2>Was hier nicht geprüft wird</h2>
-          <p class="muted mt-10">Pakete von Proxmox selbst (<code>pve-*</code>, <code>proxmox-*</code>, der Proxmox-Kernel) fehlen in den Debian-Sicherheitsdaten. Für sie zeigt Vigilance keine Befunde. Die Angaben unten betreffen nur die Debian-Pakete auf dem Host. Ob es für die Proxmox-Pakete Updates gibt, zeigt <code>apt list --upgradable</code> auf dem Host.</p>
+          <p class="muted mt-10">Pakete von Proxmox selbst (<code>pve-*</code>, <code>proxmox-*</code>, der Proxmox-Kernel) fehlen in den Debian-Sicherheitsdaten. Für sie zeigt Vigilance keine Befunde. Die Angaben unten betreffen nur die Debian-Pakete auf dem Host. Ob es für die Proxmox-Pakete Updates gibt, zeigt „Weitere Updates“ (aus <code>apt list --upgradable</code> beim letzten Scan); dort wählst du Pakete zum einzelnen Aktualisieren.</p>
           <p class="faint mt-6">Vigilance prüft den Host ohne Root-Rechte, als Benutzer <code>vigilance-scan</code>.</p>
         </div>
       </template>
