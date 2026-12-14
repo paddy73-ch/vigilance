@@ -321,6 +321,18 @@ def upgrade_availability(check_json: Optional[str], binaries: List[str], fixed: 
             "candidates": {b: cands[b] for b in binaries if b in cands}}
 
 
+def pending_updates(check_json: Optional[str], installed: Dict[str, str], with_finding: set) -> List[dict]:
+    """Updates the package sources offer (from the scan's `apt list --upgradable`) that no finding asks for:
+    on the Proxmox host mainly pve-* / proxmox-* packages, which have no security data. They are offered
+    one by one ("Einzeln aktualisieren"); the packages of findings are handled by "Jetzt beheben"."""
+    try:
+        cands = (json.loads(check_json or "null") or {}).get("candidates") or {}
+    except ValueError:
+        return []
+    return [{"package": p, "installed": installed.get(p), "candidate": v}
+            for p, v in sorted(cands.items()) if p not in with_finding]
+
+
 _KERNEL_RE = re.compile(r"(linux-image|proxmox-kernel|pve-kernel)-\d")
 _STEM_RE = re.compile(r"[a-z][a-z+.-]*?(?=[-.]?\d|$)")
 
@@ -685,6 +697,9 @@ async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
                      else upgrade_availability(inv.upgrade_check if inv else None, g["binaries"], g["fixed_version"]))
             g["remedy"] = {"action": "upgrade", "target": g["fixed_version"], "availability": avail,
                            "command": upgrade_command(avail["installable"]) if avail["installable"] else None}
+    installed_versions = {n: v for n, v in (await db.execute(
+        select(T.tool_name, T.detected_version).where(T.inventory_id == inventory_id, T.removed_at.is_(None))
+    )).all()}
     upgrade = sorted({b for g in patchable if not g["obsolete"]
                       for b in g["remedy"]["availability"]["installable"]})
     remove = sorted({b for g in patchable if g["obsolete"] for b in g["binaries"]})
@@ -699,14 +714,13 @@ async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
         "remove_command": remove_command(remove) if remove else None,
         "remove_simulation": f"apt-get -s purge {' '.join(remove)}" if remove else None,
         "remove_risk": removal_risk(inv.removal_check if inv else None, remove) if remove else None,
+        "pending_updates": pending_updates(inv.upgrade_check if inv else None, installed_versions,
+                                           {b for g in patchable for b in g["binaries"]}),
         "kernel": kernel_section(inv),
         "ssh_server": await ssh_section(db, inv),
         "ssh_login": ssh_login_section(inv),
         "build_tools": await build_section(db, inv),
-        "foreign_sources": foreign_sources(inv.upgrade_check if inv else None, {
-            n: v for n, v in (await db.execute(
-                select(T.tool_name, T.detected_version).where(T.inventory_id == inventory_id, T.removed_at.is_(None))
-            )).all()}),
+        "foreign_sources": foreign_sources(inv.upgrade_check if inv else None, installed_versions),
     }
 
 

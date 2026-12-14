@@ -11,6 +11,8 @@ Safety rules, enforced here and not only in the UI:
 * "suggested" only does what the UI suggests: targeted upgrades of packages whose fix the
   container's package sources offer, and purging obsolete packages whose removal check is
   "ok". Everything else is listed as skipped, with the reason.
+* "pkg_upgrade" upgrades exactly the packages the user picked (updates without a finding, e.g. the
+  Proxmox packages on the host), each only if the last scan saw a candidate for it.
 * "full_upgrade" is ``apt-get update`` + ``apt-get full-upgrade`` with the existing config
   files kept (--force-confdef/--force-confold), non-interactive.
 * "kernel_cleanup" removes kernel packages from a container (they are never loaded there) with
@@ -34,14 +36,14 @@ from vigilance.database.models import ActionRun, DiscoveredTool, Inventory, Prox
 
 logger = logging.getLogger(__name__)
 
-KINDS = ("suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on", "ssh_harden", "ssh_unharden")
+KINDS = ("suggested", "full_upgrade", "pkg_upgrade", "kernel_cleanup", "ssh_off", "ssh_on", "ssh_harden", "ssh_unharden")
 SSH_KINDS = ("ssh_off", "ssh_on")
 HARDEN_KINDS = ("ssh_harden", "ssh_unharden")
 # "Rückgängig": the action that undoes each kind. apt actions (suggested, full_upgrade, kernel_cleanup) have
 # none: a downgrade or reinstall is not a safe undo; the way back is the snapshot / backup in Proxmox.
 UNDO = {"ssh_off": "ssh_on", "ssh_on": "ssh_off", "ssh_harden": "ssh_unharden", "ssh_unharden": "ssh_harden"}
 # kinds for which a stopped container is started, updated, scanned and shut down again
-START_KINDS = ("suggested", "full_upgrade")
+START_KINDS = ("suggested", "full_upgrade", "pkg_upgrade")
 STOPPED_NOTE = ("Container ist gestoppt: Vigilance startet ihn, spielt die Updates ein, scannt ihn und fährt ihn "
                 "danach wieder herunter. Eine Simulation ist im gestoppten Zustand nicht möglich; die Liste "
                 "beruht auf dem letzten Scan, als er lief.")
@@ -117,7 +119,7 @@ SSHD=$(command -v sshd || echo /usr/sbin/sshd)
 "$SSHD" -T 2>/dev/null | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|permitemptypasswords) ' || true
 echo "Datei von Vigilance entfernt; es gelten wieder die eigenen Einstellungen."
 """
-NODE_KINDS = ("suggested", "full_upgrade")
+NODE_KINDS = ("suggested", "full_upgrade", "pkg_upgrade")
 DPKG_OPTS = "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 APT_ENV = ("export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1 "
            "APT_LISTCHANGES_FRONTEND=none LC_ALL=C")
@@ -242,8 +244,8 @@ def kernel_command(info: dict) -> str:
     return "apt-get purge -y --autoremove " + " ".join(names)
 
 
-async def plan(db: AsyncSession, inv: Inventory, kind: str) -> dict:
-    """Commands for one host, plus what is skipped and why."""
+async def plan(db: AsyncSession, inv: Inventory, kind: str, packages: Optional[Sequence[str]] = None) -> dict:
+    """Commands for one host, plus what is skipped and why. packages: only for "pkg_upgrade"."""
     if kind not in KINDS:
         raise ValueError(kind)
     node = inv.type == "node"
@@ -265,6 +267,20 @@ async def plan(db: AsyncSession, inv: Inventory, kind: str) -> dict:
         # Proxmox documents dist-upgrade (same as full-upgrade) for the host
         result["commands"] = [f"{sudo}apt-get update",
                               f"{sudo}apt-get -y {DPKG_OPTS} {'dist-upgrade' if node else 'full-upgrade'}"]
+        return result
+
+    if kind == "pkg_upgrade":
+        from vigilance.discovery.removal import _PKG_NAME_RE
+        try:
+            cands = (json.loads(inv.upgrade_check or "null") or {}).get("candidates") or {}
+        except ValueError:
+            cands = {}
+        picked = sorted({p for p in packages or [] if _PKG_NAME_RE.match(p) and p in cands})
+        result["skipped"] += [{"package": p, "reason": "Laut letztem Scan kein Update in den Paketquellen"}
+                              for p in sorted(set(packages or [])) if p not in picked]
+        if picked:
+            result["commands"] = [f"{sudo}apt-get update",
+                                  f"{sudo}apt-get install -y {DPKG_OPTS} --only-upgrade " + " ".join(picked)]
         return result
 
     if kind in HARDEN_KINDS:
@@ -449,9 +465,10 @@ async def _run(target: dict, body: str, timeout: int):
     return await asyncio.to_thread(client.run_command, command, timeout)
 
 
-async def preview(db: AsyncSession, inventories: List[Inventory], kind: str) -> List[dict]:
+async def preview(db: AsyncSession, inventories: List[Inventory], kind: str,
+                  packages: Optional[Sequence[str]] = None) -> List[dict]:
     """Plan + simulation for each host (read-only)."""
-    plans = [await plan(db, inv, kind) for inv in inventories]
+    plans = [await plan(db, inv, kind, packages) for inv in inventories]
     targets: Dict[int, dict] = {}
     for p, inv in zip(plans, inventories):
         if not p["blocked"] and p["commands"]:
@@ -513,7 +530,8 @@ def is_busy() -> bool:
 
 
 async def start_batch(db: AsyncSession, inventories: List[Inventory], kind: str, user: Optional[str],
-                      snapshot: bool = False, no_snapshot: Optional[Set[int]] = None) -> str:
+                      snapshot: bool = False, no_snapshot: Optional[Set[int]] = None,
+                      packages: Optional[Sequence[str]] = None) -> str:
     """Create the runs and execute them in the background. Returns the batch id. With ``snapshot``,
     each container / VM gets a snapshot right before its commands run (not the Proxmox host)."""
     global _starting
@@ -523,7 +541,7 @@ async def start_batch(db: AsyncSession, inventories: List[Inventory], kind: str,
     try:
         batch_id = str(uuid.uuid4())
         for inv in inventories:
-            p = await plan(db, inv, kind)
+            p = await plan(db, inv, kind, packages)
             status = "queued"
             note = None
             if p["blocked"]:

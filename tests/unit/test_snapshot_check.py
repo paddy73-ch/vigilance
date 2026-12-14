@@ -58,7 +58,7 @@ async def test_start_batch_without_snapshot_for_some(db_session, monkeypatch):
     b = await crud.upsert_inventory(db_session, proxmox_node_id=node.id, vmid=171, name="b", type="lxc", status="running")
     await db_session.commit()
 
-    async def fake_plan(db, inv, kind):
+    async def fake_plan(db, inv, kind, packages=None):
         return {"blocked": None, "commands": ["true"], "skipped": []}
 
     async def no_exec(batch_id):

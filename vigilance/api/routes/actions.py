@@ -18,10 +18,12 @@ router = APIRouter()
 
 
 class ActionRequest(BaseModel):
-    kind: Literal["suggested", "full_upgrade", "kernel_cleanup", "ssh_off", "ssh_on", "ssh_harden", "ssh_unharden"]
+    kind: Literal["suggested", "full_upgrade", "pkg_upgrade", "kernel_cleanup", "ssh_off", "ssh_on", "ssh_harden", "ssh_unharden"]
     host_ids: Optional[List[int]] = Field(None, description="Leer = alle laufenden LXC-Container")
     # Required to change the Proxmox host; the host is only accepted as the sole target
     confirm_host: bool = False
+    # Only for "pkg_upgrade": the packages to upgrade (updates without a finding, picked on the host page)
+    packages: Optional[List[str]] = Field(None, max_length=200)
     # Snapshot of each container / VM right before its commands run (not possible for the Proxmox host)
     snapshot: bool = True
     # hosts to change without a snapshot although "snapshot" is on (Proxmox cannot snapshot them)
@@ -44,6 +46,14 @@ async def _targets(db: AsyncSession, host_ids: Optional[List[int]]) -> List[Inve
     if any(i.type == "node" for i in invs) and len(invs) > 1:
         raise HTTPException(status_code=400, detail="Der Proxmox-Host kann nur einzeln ausgewählt werden.")
     return invs
+
+
+def _packages(body: ActionRequest) -> Optional[List[str]]:
+    if body.kind != "pkg_upgrade":
+        return None
+    if not body.packages or not body.host_ids or len(body.host_ids) != 1:
+        raise HTTPException(status_code=400, detail="Pakete aktualisieren: ein Host und mindestens ein Paket nötig.")
+    return body.packages
 
 
 @router.get("/actions/available")
@@ -102,7 +112,7 @@ async def preview(body: ActionRequest, db: AsyncSession = Depends(get_db), _: Us
     from vigilance.actions import snapshots
     return {"kind": body.kind, "busy": runner.is_busy(), "parallel": runner.PARALLEL,
             "backup_storage": (await crud.get_setting(db, snapshots.BACKUP_KEY)) or None,
-            "hosts": await runner.preview(db, await _targets(db, body.host_ids), body.kind)}
+            "hosts": await runner.preview(db, await _targets(db, body.host_ids), body.kind, _packages(body))}
 
 
 @router.post("/actions")
@@ -112,7 +122,7 @@ async def execute(body: ActionRequest, db: AsyncSession = Depends(get_db), user:
         raise HTTPException(status_code=400, detail="Für den Proxmox-Host ist eine ausdrückliche Bestätigung nötig.")
     try:
         batch_id = await runner.start_batch(db, targets, body.kind, user.username, snapshot=body.snapshot,
-                                           no_snapshot=set(body.no_snapshot_ids))
+                                           no_snapshot=set(body.no_snapshot_ids), packages=_packages(body))
     except runner.ActionBusy:
         raise HTTPException(status_code=409, detail="Es läuft bereits eine Aktion. Bitte warten, bis sie fertig ist.")
     return {"batch_id": batch_id}

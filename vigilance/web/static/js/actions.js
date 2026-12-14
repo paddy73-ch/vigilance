@@ -1,7 +1,7 @@
 // Remediation dialog: preview (simulation) -> execute -> follow the runs.
 // Open with: window.dispatchEvent(new CustomEvent("open-actions", { detail: { kind, hostIds, title } }))
 document.addEventListener("alpine:init", () => {
-  const KIND_LABEL = { suggested: "Vorschläge umsetzen", full_upgrade: "Vollständiges Upgrade", kernel_cleanup: "Kernel aufräumen",
+  const KIND_LABEL = { suggested: "Vorschläge umsetzen", pkg_upgrade: "Pakete aktualisieren", full_upgrade: "Vollständiges Upgrade", kernel_cleanup: "Kernel aufräumen",
     ssh_off: "SSH-Dienst abschalten", ssh_on: "SSH-Dienst einschalten",
     ssh_harden: "SSH-Anmeldung absichern", ssh_unharden: "SSH-Anmeldung wiederherstellen" };
   const STATUS = { queued: "Wartet", running: "Läuft", ok: "Fertig", failed: "Fehler", skipped: "Übersprungen", interrupted: "Abgebrochen" };
@@ -14,6 +14,7 @@ document.addEventListener("alpine:init", () => {
     noSnap: [],
     kind: "suggested",
     hostIds: null,
+    packages: null,
     title: "",
     preview: null,
     runs: [],
@@ -26,12 +27,12 @@ document.addEventListener("alpine:init", () => {
     timer: null,
 
     async open(detail) {
-      Object.assign(this, { visible: true, phase: "preview", kind: detail.kind, hostIds: detail.hostIds || null,
+      Object.assign(this, { visible: true, phase: "preview", kind: detail.kind, hostIds: detail.hostIds || null, packages: detail.packages || null,
         title: detail.title || "", preview: null, runs: [], batchId: null, error: null, openLog: {}, confirmHost: false,
         snapshot: true, excluded: [] });
       try {
         this.preview = await V.api("/api/actions/preview", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind: this.kind, host_ids: this.hostIds }) });
+          body: JSON.stringify({ kind: this.kind, host_ids: this.hostIds, packages: this.packages || undefined }) });
         // hosts Proxmox cannot snapshot get a vzdump backup instead (see runner)
         this.noSnap = this.preview.hosts.filter((h) => h.snapshot_possible === false).map((h) => h.host_id);
         this.excluded = [];
@@ -70,6 +71,7 @@ document.addEventListener("alpine:init", () => {
       if (this.kind === "ssh_unharden") return "Entfernt die Datei von Vigilance aus /etc/ssh/sshd_config.d/; danach gelten wieder die eigenen SSH-Einstellungen des Hosts.";
       if (this.kind === "ssh_on") return "Schaltet die zuvor abgeschalteten SSH-Einheiten wieder ein und prüft, dass Port 22 lauscht.";
       if (this.kind === "kernel_cleanup") return "Entfernt die Kernel-Pakete im Container und was dadurch unbenutzt wird (purge --autoremove). Der Container läuft weiter mit dem Kernel des Proxmox-Hosts.";
+      if (this.kind === "pkg_upgrade") return "Aktualisiert nur die gewählten Pakete (apt-get install --only-upgrade), nach apt-get update. Abhängigkeiten, die dafür nötig sind, kommen mit.";
       if (this.kind === "full_upgrade") return "apt-get update und " + (this.hasNode() ? "apt-get dist-upgrade" : "apt-get full-upgrade") + ". Geänderte Konfigurationsdateien bleiben, wie sie sind.";
       return "Nur die Vorschläge von Vigilance: Updates mit Fix in den Paketquellen und Altpakete, deren Risikoprüfung unbedenklich ist.";
     },
@@ -107,7 +109,7 @@ document.addEventListener("alpine:init", () => {
       this.starting = true;
       try {
         const r = await V.api("/api/actions", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind: this.kind, host_ids: this.chosen().map((h) => h.host_id), confirm_host: this.confirmHost,
+          body: JSON.stringify({ kind: this.kind, host_ids: this.chosen().map((h) => h.host_id), packages: this.packages || undefined, confirm_host: this.confirmHost,
                                  snapshot: this.snapshot }) });
         this.batchId = r.batch_id;
         this.phase = "running";
@@ -158,7 +160,7 @@ document.addEventListener("alpine:init", () => {
     undo(r) { window.dispatchEvent(new CustomEvent("open-actions", { detail: { kind: r.undo_kind, hostIds: [r.host_id], title: r.host } })); },
     undoTitle(r) { return "Führt „" + KIND_LABEL[r.undo_kind] + "“ auf " + r.host + " aus; vorher siehst du, was passiert."; },
     noUndoText(r) {
-      if (r.status !== "ok" || !["suggested", "full_upgrade", "kernel_cleanup"].includes(r.kind)) return "";
+      if (r.status !== "ok" || !["suggested", "pkg_upgrade", "full_upgrade", "kernel_cleanup"].includes(r.kind)) return "";
       return "Paket-Änderungen lassen sich nicht per Knopf rückgängig machen" + (r.snapshot ? "; zurück über den Snapshot bzw. die Sicherung in Proxmox." : ".");
     },
   }));
