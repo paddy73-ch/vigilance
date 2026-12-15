@@ -5,6 +5,11 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Geändert
+- **Übersicht nennt den Proxmox-Host:** „Vorschläge umsetzen“ rechnet den Proxmox-Host bewusst nicht ein
+  (er wird nur einzeln und mit Bestätigung geändert). Hat er Vorschläge, steht jetzt am Knopf ein Hinweis mit
+  Link zur Host-Seite, statt nur „nichts zu tun“.
+
 ### Neu
 - **Weitere Updates einzeln aktualisieren:** Updates, zu denen es keinen Befund gibt (auf dem Proxmox-Host vor
   allem `pve-*` und `proxmox-*`), standen bisher nur im Gesamt-Upgrade (dist-upgrade). Die Seite des Hosts
