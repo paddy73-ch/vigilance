@@ -22,6 +22,7 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("overview", () => ({
     data: null,
     suggested: null,     // host ids where "Vorschläge umsetzen" would run something
+    nodeSuggested: null, // Proxmox hosts with suggestions: changed alone, with confirmation, so a button of their own
     restrictions: null,  // rows of "Ports ohne Einschränkung" (threat page)
     sshWeak: [],         // hosts whose SSH server accepts a login without a key (threat page)
     recentRuns: [],      // recent action runs and firewall changes: done after the last finished scan?
@@ -53,6 +54,11 @@ document.addEventListener("alpine:init", () => {
       }
       try { this.suggested = (await V.api("/api/actions/available")).suggested; } catch (e) { this.suggested = []; }
       try {
+        const nodes = this.data.hosts.filter((h) => h.type === "node" && (h.upgrade_packages || h.remove_packages));
+        const found = await Promise.all(nodes.map(async (h) => (await V.api("/api/actions/available?host_id=" + h.id)).suggested.includes(h.id) ? h.id : null));
+        this.nodeSuggested = found.filter((x) => x !== null);
+      } catch (e) { this.nodeSuggested = []; }
+      try {
         const r = await V.api("/api/threats/restrictions");
         this.restrictions = r.rows;
         this.sshWeak = r.ssh_weak || [];
@@ -78,9 +84,8 @@ document.addEventListener("alpine:init", () => {
       const name = (id) => (this.data.hosts.find((h) => h.id === id) || {}).name || "#" + id;
       const list = (ids) => ids.map(name).sort().join(", ");
       const sug = this.suggested || [];
-      // the Proxmox host is never part of "all hosts": it is only changed on its own page, with confirmation
-      const nodes = this.data.hosts.filter((h) => h.type === "node" && (h.upgrade_packages || h.remove_packages));
-      const nodeNote = nodes.length ? " Der Proxmox-Host (" + nodes.map((h) => h.name).join(", ") + ") hat Vorschläge, die nur auf seiner Host-Seite umgesetzt werden." : "";
+      // the Proxmox host is never part of "all hosts": it is changed alone and only after a confirmation
+      const nodeIds = this.nodeSuggested || [];
       const kernels = this.data.kernels || [];
       const rows = this.restrictions || [];
       const ssh = [...new Set(rows.filter((r) => r.ssh_off && !r.pending).map((r) => r.host.id))];
@@ -90,9 +95,11 @@ document.addEventListener("alpine:init", () => {
       const wait = (a, kinds) => (a.ready && this.waitsForScan(kinds) ? { ...a, ready: false, note: waiting } : a);
       return [
         wait({ key: "suggested", label: "Vorschläge umsetzen", ready: sug.length > 0,
-          note: loading(this.suggested) ? "prüfe …" : (sug.length ? "Updates und Altpakete auf " + V.plural(sug.length, "Host", "Hosts") + ": " + list(sug) : "nichts zu tun") + (loading(this.suggested) ? "" : nodeNote),
-          noteHref: nodes.length === 1 ? "/hosts/" + nodes[0].id : null,
+          note: loading(this.suggested) ? "prüfe …" : (sug.length ? "Updates und Altpakete auf " + V.plural(sug.length, "Host", "Hosts") + ": " + list(sug) : "nichts zu tun"),
           open: { kind: "suggested", hostIds: sug, title: V.plural(sug.length, "Host", "Hosts") } }, ["suggested", "full_upgrade"]),
+        ...nodeIds.map((id) => wait({ key: "suggested-node-" + id, label: "Vorschläge für " + name(id) + " umsetzen", ready: true,
+          note: "Proxmox-Host: einzeln, mit Simulation und Bestätigung",
+          open: { kind: "suggested", hostIds: [id], title: name(id) } }, ["suggested", "full_upgrade"])),
         wait({ key: "kernel", label: "Kernel entfernen", ready: kernels.length > 0,
           note: kernels.length ? "Kernel-Pakete in " + kernels.map((h) => h.name + " (CT " + h.vmid + ")").join(", ") : "nichts zu tun",
           title: kernels.length ? this.kernelText() + " " + this.kernelExtra() : "",

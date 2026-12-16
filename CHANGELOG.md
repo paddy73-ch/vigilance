@@ -5,6 +5,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Neu
+- **Proxmox-Host auf der Übersicht:** Hat pve Vorschläge, steht neben „Vorschläge umsetzen“ ein eigener Knopf
+  „Vorschläge für pve umsetzen“. Er öffnet denselben Dialog wie auf der Host-Seite, mit Simulation und
+  ausdrücklicher Bestätigung; der Host wird weiterhin nie zusammen mit Containern geändert. Der Hinweis mit
+  Link zur Host-Seite entfällt.
+
 ### Geändert
 - **Übersicht nennt den Proxmox-Host:** „Vorschläge umsetzen“ rechnet den Proxmox-Host bewusst nicht ein
   (er wird nur einzeln und mit Bestätigung geändert). Hat er Vorschläge, steht jetzt am Knopf ein Hinweis mit
