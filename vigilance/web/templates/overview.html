@@ -54,7 +54,7 @@
                 <button class="btn" :class="{ 'btn-primary': a.ready }" :disabled="!a.ready" :title="a.title || ''"
                         @click="$dispatch('open-actions', a.open)" x-text="a.label"></button>
               </template>
-              <span class="fix-note"><span x-text="a.note"></span> <a x-show="a.noteHref" :href="a.noteHref">Zur Host-Seite</a></span>
+              <span class="fix-note" x-text="a.note"></span>
             </div>
           </template>
         </div>
