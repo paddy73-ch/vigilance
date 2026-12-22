@@ -62,6 +62,15 @@ def test_group_is_required_to_switch_on(monkeypatch):
     assert oidc.is_enabled()
 
 
+@pytest.mark.parametrize("value", ["", " ", ",", " , ,"])
+def test_empty_group_setting_never_lets_anybody_in(monkeypatch, value):
+    monkeypatch.setattr(settings, "oidc_required_groups", value)
+    assert not oidc.is_enabled()
+    claims = {"iss": ISSUER, "aud": "vig", "sub": "u1", "nonce": "n1", "exp": time.time() + 60, "groups": ["x"]}
+    with pytest.raises(oidc.OidcError):
+        oidc.check_claims(claims, "n1")
+
+
 def test_off_when_nothing_configured(monkeypatch):
     for field in ("oidc_issuer", "oidc_client_id", "oidc_client_secret"):
         monkeypatch.setattr(settings, field, "")

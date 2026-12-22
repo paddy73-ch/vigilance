@@ -38,13 +38,18 @@ class OidcError(Exception):
     """Sign-in failed. The message is safe to show to the user."""
 
 
+def required_groups() -> List[str]:
+    """The one place that reads the setting. An empty list never lets anybody in."""
+    return [g.strip() for g in (settings.oidc_required_groups or "").split(",") if g.strip()]
+
+
 def is_enabled() -> bool:
     return bool(
         settings.oidc_issuer
         and settings.oidc_client_id
         and settings.oidc_client_secret
         and settings.public_url
-        and settings.oidc_required_groups.strip()
+        and required_groups()
         and settings.secret_key
         and settings.secret_key != DEFAULT_SECRET
     )
@@ -59,7 +64,7 @@ def misconfiguration() -> Optional[str]:
         return "VIGILANCE_OIDC_ISSUER, _CLIENT_ID and _CLIENT_SECRET must all be set"
     if not settings.public_url:
         return "VIGILANCE_PUBLIC_URL is needed for the redirect address"
-    if not settings.oidc_required_groups.strip():
+    if not required_groups():
         return "VIGILANCE_OIDC_REQUIRED_GROUPS is needed (a group name, or * to let everyone in)"
     return "VIGILANCE_SECRET_KEY must be changed from its default"
 
@@ -248,8 +253,8 @@ def check_claims(claims: Dict[str, Any], nonce: str, now: Optional[float] = None
         raise OidcError("Anmeldung passt nicht zur Anfrage. Bitte erneut versuchen.")
     if not claims.get("sub"):
         raise OidcError("Anmeldung ohne Benutzerkennung.")
-    required = [g.strip() for g in (settings.oidc_required_groups or "").split(",") if g.strip()]
-    if required and "*" not in required:
+    required = required_groups()
+    if "*" not in required:
         groups = claims.get("groups") or []
         names = {str(g.get("name") if isinstance(g, dict) else g) for g in groups}
         if not names.intersection(required):
