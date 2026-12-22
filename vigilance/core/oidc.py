@@ -5,8 +5,9 @@
   nonce and expiry are still checked.
 * The session is a signed cookie (HMAC-SHA256 with a key derived from ``VIGILANCE_SECRET_KEY``).
   No new dependency, nothing stored in the database.
-* OIDC is on when issuer, client id, client secret and ``VIGILANCE_PUBLIC_URL`` are set and the
-  secret key was changed from its default. The API token keeps working as the way back.
+* OIDC is on when issuer, client id, client secret, ``VIGILANCE_PUBLIC_URL`` and
+  ``VIGILANCE_OIDC_REQUIRED_GROUPS`` are set and the secret key was changed from its default.
+  The group is required on purpose (several people use the provider); ``*`` lets everyone in. The API token keeps working as the way back.
 """
 
 import base64
@@ -43,6 +44,7 @@ def is_enabled() -> bool:
         and settings.oidc_client_id
         and settings.oidc_client_secret
         and settings.public_url
+        and settings.oidc_required_groups.strip()
         and settings.secret_key
         and settings.secret_key != DEFAULT_SECRET
     )
@@ -57,6 +59,8 @@ def misconfiguration() -> Optional[str]:
         return "VIGILANCE_OIDC_ISSUER, _CLIENT_ID and _CLIENT_SECRET must all be set"
     if not settings.public_url:
         return "VIGILANCE_PUBLIC_URL is needed for the redirect address"
+    if not settings.oidc_required_groups.strip():
+        return "VIGILANCE_OIDC_REQUIRED_GROUPS is needed (a group name, or * to let everyone in)"
     return "VIGILANCE_SECRET_KEY must be changed from its default"
 
 
@@ -245,7 +249,7 @@ def check_claims(claims: Dict[str, Any], nonce: str, now: Optional[float] = None
     if not claims.get("sub"):
         raise OidcError("Anmeldung ohne Benutzerkennung.")
     required = [g.strip() for g in (settings.oidc_required_groups or "").split(",") if g.strip()]
-    if required:
+    if required and "*" not in required:
         groups = claims.get("groups") or []
         names = {str(g.get("name") if isinstance(g, dict) else g) for g in groups}
         if not names.intersection(required):

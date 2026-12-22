@@ -27,7 +27,7 @@ def oidc_on(monkeypatch):
     monkeypatch.setattr(settings, "oidc_internal_url", "")
     monkeypatch.setattr(settings, "oidc_client_id", "vig")
     monkeypatch.setattr(settings, "oidc_client_secret", "s3cret")
-    monkeypatch.setattr(settings, "oidc_required_groups", "")
+    monkeypatch.setattr(settings, "oidc_required_groups", "*")
     monkeypatch.setattr(settings, "public_url", "https://vigilance.example.ch")
     monkeypatch.setattr(settings, "secret_key", "a-real-secret-for-tests")
     oidc._discovery.update(at=time.time(), doc=DOC)
@@ -52,6 +52,14 @@ def test_enabled_only_with_everything_set(monkeypatch):
     monkeypatch.setattr(settings, "secret_key", "ok")
     monkeypatch.setattr(settings, "public_url", "")
     assert not oidc.is_enabled()
+
+
+def test_group_is_required_to_switch_on(monkeypatch):
+    monkeypatch.setattr(settings, "oidc_required_groups", "")
+    assert not oidc.is_enabled()
+    assert "REQUIRED_GROUPS" in oidc.misconfiguration()
+    monkeypatch.setattr(settings, "oidc_required_groups", "vigilance")
+    assert oidc.is_enabled()
 
 
 def test_off_when_nothing_configured(monkeypatch):

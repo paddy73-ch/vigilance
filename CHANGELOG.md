@@ -7,8 +7,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ### Neu
 - **Anmelden mit einem OpenID-Connect-Dienst (z. B. Pocket ID):** Im Dialog von „Bearbeiten“ steht „Mit Pocket ID
-  anmelden“. Wer der Dienst durchlässt, kann danach Änderungen machen, 12 Stunden lang, ohne Token. Aktiv wird es
-  erst mit Issuer, Client-ID und -Secret, `VIGILANCE_PUBLIC_URL` und einem geänderten `VIGILANCE_SECRET_KEY`. Der
+  anmelden“. Wer in der erlaubten Gruppe ist, kann danach Änderungen machen, 12 Stunden lang, ohne Token. Aktiv wird es
+  erst mit Issuer, Client-ID und -Secret, `VIGILANCE_OIDC_REQUIRED_GROUPS`, `VIGILANCE_PUBLIC_URL` und einem
+  geänderten `VIGILANCE_SECRET_KEY`. Der
   API-Token funktioniert weiter und bleibt der Rückweg. Änderungen mit der Sitzung müssen von dieser Seite
   kommen (Schutz vor fremden Seiten). Einrichtung im README.
 
