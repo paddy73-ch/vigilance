@@ -9,11 +9,12 @@ import json
 from collections import defaultdict
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vigilance.api.deps import get_current_user_optional, get_db
+from vigilance.api.deps import get_current_user_optional, get_db, require_write_access
 from vigilance.core.security import User
 from vigilance.cve import internet
 from vigilance.cve.advisories import SEVERITY_RANK, cves_of, vuln_key
@@ -277,6 +278,44 @@ async def threats(include_low: bool = Query(False), db: AsyncSession = Depends(g
 
 # ---------------------------------------------------------------- restriction suggestions
 
+PORT_ALLOW_KEY = "port_allow"  # app_settings: JSON {"<inventory id>/<proto>/<port>": "why it stays open"}
+
+
+def load_port_allow(raw: Optional[str]) -> dict:
+    try:
+        data = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+class PortAllowBody(BaseModel):
+    inventory_id: int
+    proto: str = Field(pattern="^(tcp|udp)$")
+    port: str = Field(pattern=r"^\d{1,5}$")
+    note: Optional[str] = Field(None, max_length=300)  # None: take the permission back
+
+
+@router.put("/threats/port-allow")
+async def set_port_allow(body: PortAllowBody, db: AsyncSession = Depends(get_db),
+                         _: User = Depends(require_write_access)):
+    """"Zulassen": the port stays open on purpose, with a note why. It is no longer proposed for restriction."""
+    note = (body.note or "").strip() if body.note is not None else None
+    if body.note is not None and not note:
+        raise HTTPException(status_code=400, detail="Bitte eine Begründung angeben, warum der Port offen sein soll")
+    if not await db.get(I, body.inventory_id):
+        raise HTTPException(status_code=404, detail="Host nicht gefunden")
+    allow = load_port_allow(await crud.get_setting(db, PORT_ALLOW_KEY))
+    key = f"{body.inventory_id}/{body.proto}/{int(body.port)}"
+    if note is None:
+        allow.pop(key, None)
+    else:
+        allow[key] = note
+    await crud.set_setting(db, PORT_ALLOW_KEY, json.dumps(allow, ensure_ascii=False), "Ports allowed to stay open (UI)")
+    await db.commit()
+    return {"allowed": note is not None, "note": note}
+
+
 SKIP_PROCESSES = {"dhclient", "dhclient3", "systemd-network", "chronyd"}  # clients / time sync answers
 
 
@@ -343,6 +382,7 @@ async def restriction_suggestions(db: AsyncSession = Depends(get_db),
     from vigilance.database.models import ProxmoxNode
     from vigilance.discovery import access
     node_names = {n.id: n.name for n in (await db.execute(select(ProxmoxNode))).scalars()}
+    allowed_ports = load_port_allow(await crud.get_setting(db, PORT_ALLOW_KEY))
     rows = []
     for h in every:
         if h.type not in ("lxc", "qemu"):
@@ -393,12 +433,17 @@ async def restriction_suggestions(db: AsyncSession = Depends(get_db),
             else:
                 sources = [x for x in [lan] if x] + sorted(n for n in networks if n != lan)
                 why, keep = ("SSH: nur aus LAN und VPN." if port == "22" else "Keine Route bekannt: nur aus dem LAN und den Netzen aus anderen Regeln."), False
+            allow_note = allowed_ports.get(f"{h.id}/{proto}/{port}")
+            if allow_note is not None:  # allowed on purpose: stays open, not proposed
+                sources, keep, ssh_off = [], True, False
+                why = "Bewusst zugelassen: " + allow_note
             rows.append({
                 "host": {"id": h.id, "name": h.name, "ip": h.ip_address, "type": h.type, "vmid": h.vmid},
                 "proto": proto, "port": port, "process": s.get("process") or "", "scope": scope, "docker": docker_port,
                 "state": state["state"], "internet": any(e["internet"] for e in entries),
                 "sources": sources, "why": why, "keep_open": keep, "pending": h.id in pending,
                 "ssh_off": ssh_off,
+                "allowed": allow_note is not None, "allow_note": allow_note or "",
             })
     rows.sort(key=lambda r: (r["keep_open"], not r["internet"], r["host"]["name"], r["proto"], int(r["port"]) if r["port"].isdigit() else 0))
     return {"rows": rows, "zoraxy_ip": zhost["ip"] if zhost else None, "ssh_weak": ssh_weak_hosts(every, checks)}
