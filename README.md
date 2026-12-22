@@ -191,6 +191,16 @@ docker compose exec -u vigilance vigilance vigilance token-rotate
 
 The token is shown once; enter it in the UI with "Bearbeiten" in the header.
 
+**Sign in with an OpenID Connect provider (optional).** Instead of typing the token, "Bearbeiten" can
+offer "Mit Pocket ID anmelden" (any OIDC provider works). Create a confidential client in the provider
+with the callback URL `<VIGILANCE_PUBLIC_URL>/auth/oidc/callback`, let only the people who may change things
+sign in, and set `VIGILANCE_OIDC_ISSUER`, `VIGILANCE_OIDC_CLIENT_ID`, `VIGILANCE_OIDC_CLIENT_SECRET`,
+`VIGILANCE_OIDC_REQUIRED_GROUPS` (the group that may change things, e.g. `vigilance`; `*` lets every
+person the client admits in), `VIGILANCE_PUBLIC_URL` and a long random `VIGILANCE_SECRET_KEY` (it signs the session cookie; OIDC stays off
+while it has its default value). Whoever is in that group may change things, like the token holder. The session
+lasts 12 hours. The API token keeps working, so you are never locked out if the provider is down. If the
+server cannot reach the provider under its public address, set `VIGILANCE_OIDC_INTERNAL_URL`.
+
 ### 6. Put it behind HTTPS
 
 Open http://localhost:8000/ to try it. For regular use put Vigilance behind a reverse proxy with TLS
@@ -221,8 +231,15 @@ in `.env`. Set `VIGILANCE_PUBLIC_URL` to get a link to the host in each message.
 | `VIGILANCE_API_TOKEN` | Write token until one is created with `token-rotate` | – |
 | `VIGILANCE_TRUSTED_PROXIES` | IPs/CIDRs whose `Remote-User` header is trusted | – |
 | `VIGILANCE_REMOTE_USER_HEADER` | Name of that header | `Remote-User` |
-| `VIGILANCE_AUTH_MODE` | `proxy` (header + token); `builtin` is not implemented | `proxy` |
-| `VIGILANCE_PUBLIC_URL` | Address of the UI as a browser sees it, for links in notifications | – |
+| `VIGILANCE_AUTH_MODE` | `proxy` (header + token); `builtin` is not implemented, see OIDC sign-in above | `proxy` |
+| `VIGILANCE_PUBLIC_URL` | Address of the UI as a browser sees it, for links in notifications and the OIDC callback | – |
+| `VIGILANCE_SECRET_KEY` | Signs the sign-in session cookie; set a long random value to use OIDC | `change-me-in-production` |
+| `VIGILANCE_OIDC_ISSUER` | Address of the OIDC provider as a browser sees it, e.g. `https://id.example.ch` | – |
+| `VIGILANCE_OIDC_CLIENT_ID` / `VIGILANCE_OIDC_CLIENT_SECRET` | Client of Vigilance in the provider | – |
+| `VIGILANCE_OIDC_INTERNAL_URL` | Address the server uses to reach the provider, if different | – |
+| `VIGILANCE_OIDC_REQUIRED_GROUPS` | Required to switch OIDC on. Comma separated; one of these groups is needed (scope `groups`), `*` = everyone the client admits | – |
+| `VIGILANCE_OIDC_SCOPES` | Requested scopes | `openid profile email groups` |
+| `VIGILANCE_OIDC_NAME` | Name on the sign-in button | `Pocket ID` |
 | `VIGILANCE_GOTIFY_URL` | Gotify server URL | – |
 | `VIGILANCE_GOTIFY_TOKEN` | Gotify application token | – |
 | `VIGILANCE_GOTIFY_MIN_SEVERITY` | Lowest severity that is notified | `HIGH` |

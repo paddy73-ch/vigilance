@@ -154,6 +154,16 @@ class Settings(BaseSettings):
     # Empty = the header is ignored, e.g. "192.0.2.101" for Zoraxy.
     trusted_proxies: str = ""
 
+    # Sign-in with an OpenID Connect provider such as Pocket ID (all three of issuer, client id
+    # and client secret, plus public_url and a changed secret_key, switch it on).
+    oidc_issuer: str = ""  # address of the provider as seen by a browser, e.g. "https://id.example.ch"
+    oidc_internal_url: str = ""  # optional: address the server uses to reach the provider
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_scopes: str = "openid profile email groups"
+    oidc_required_groups: str = ""  # optional, comma separated: one of these groups is needed
+    oidc_name: str = ""  # label on the sign-in button, default "Pocket ID"
+
     # CVE Sync
     cve_sync_interval_hours: int = 6
     nvd_api_key: str = ""
