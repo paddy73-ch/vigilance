@@ -254,3 +254,24 @@ async def test_logout_clears_cookie(client):
     assert oidc.SESSION_COOKIE in resp.headers["set-cookie"] and "Max-Age=0" in resp.headers["set-cookie"]
     cross = await client.post("/api/auth/logout", headers={"Origin": "https://evil.example"})
     assert cross.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_logout_revokes_the_session_id(client):
+    value = oidc.make_session("patrick", "u1")
+    client.cookies.set(oidc.SESSION_COOKIE, value)
+    assert (await client.get("/api/auth/me")).status_code == 200
+    await client.post("/api/auth/logout", headers={"Origin": "https://vigilance.example.ch"})
+    client.cookies.set(oidc.SESSION_COOKIE, value)  # a copy of the old cookie
+    assert (await client.get("/api/auth/me")).status_code == 401
+    assert oidc.read_session(oidc.make_session("patrick", "u1")) is not None
+
+
+@pytest.mark.asyncio
+async def test_plain_http_provider_refused_unless_internal(monkeypatch):
+    monkeypatch.setattr(settings, "oidc_issuer", "http://id.example.ch")
+    oidc._discovery.update(at=0.0, doc=None)
+    with pytest.raises(oidc.OidcError):
+        await oidc.discovery()
+    monkeypatch.setattr(settings, "oidc_internal_url", "http://172.20.0.40:1411")
+    oidc._require_secure(oidc._server_url("http://id.example.ch/api/oidc/token"))

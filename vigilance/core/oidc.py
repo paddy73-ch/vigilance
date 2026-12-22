@@ -113,19 +113,38 @@ def verify(purpose: str, value: Optional[str]) -> Optional[Dict[str, Any]]:
 class SessionUser:
     username: str
     subject: str
+    session_id: str = ""
+    expires: int = 0
+
+
+# Sessions ended with "Abmelden": the cookie itself stays valid until it expires, so its id is
+# remembered here until then (kept in memory; a restart of Vigilance forgets it, the cookie then
+# lives at most SESSION_SECONDS).
+_revoked: Dict[str, int] = {}
+
+
+def revoke(session: "SessionUser") -> None:
+    now = time.time()
+    for key in [k for k, exp in _revoked.items() if exp < now]:
+        del _revoked[key]
+    if session.session_id:
+        _revoked[session.session_id] = session.expires
 
 
 def read_session(cookie_value: Optional[str]) -> Optional[SessionUser]:
     if not is_enabled():
         return None
     body = verify("session", cookie_value)
-    if not body or not body.get("sub"):
+    if not body or not body.get("sub") or str(body.get("sid", "")) in _revoked:
         return None
-    return SessionUser(username=str(body.get("name") or body["sub"]), subject=str(body["sub"]))
+    return SessionUser(
+        username=str(body.get("name") or body["sub"]), subject=str(body["sub"]),
+        session_id=str(body.get("sid", "")), expires=int(body.get("exp", 0)),
+    )
 
 
 def make_session(username: str, subject: str) -> str:
-    return sign("session", {"sub": subject, "name": username}, SESSION_SECONDS)
+    return sign("session", {"sub": subject, "name": username, "sid": secrets.token_urlsafe(16)}, SESSION_SECONDS)
 
 
 # ----------------------------------------------------------------- provider
@@ -139,6 +158,18 @@ def _server_url(url: str) -> str:
     return url
 
 
+def _require_secure(url: str) -> None:
+    """The ID token is trusted because it comes straight from the provider over TLS, so plain http
+    is only accepted for an address set on purpose as VIGILANCE_OIDC_INTERNAL_URL."""
+    if url.startswith("https://"):
+        return
+    internal = (settings.oidc_internal_url or "").rstrip("/")
+    if internal and url.startswith(internal):
+        return
+    logger.error("OIDC address is not https: %s", url)
+    raise OidcError("Der Anmeldedienst muss über https erreichbar sein.")
+
+
 _discovery: Dict[str, Any] = {"at": 0.0, "doc": None}
 
 
@@ -146,6 +177,7 @@ async def discovery() -> Dict[str, Any]:
     if _discovery["doc"] and time.time() - _discovery["at"] < 3600:
         return _discovery["doc"]
     url = _server_url(settings.oidc_issuer.rstrip("/") + "/.well-known/openid-configuration")
+    _require_secure(url)
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             resp = await client.get(url)
@@ -234,9 +266,11 @@ async def finish_login(code: str, state: str, flow_cookie: Optional[str]) -> Dic
         "client_secret": settings.oidc_client_secret,
         "code_verifier": flow["verifier"],
     }
+    token_url = _server_url(doc["token_endpoint"])
+    _require_secure(token_url)
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.post(_server_url(doc["token_endpoint"]), data=data)
+            resp = await client.post(token_url, data=data)
     except httpx.HTTPError as exc:
         logger.error("OIDC token request failed: %s", exc)
         raise OidcError("Der Anmeldedienst ist nicht erreichbar.") from exc

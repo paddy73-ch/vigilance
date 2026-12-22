@@ -53,5 +53,8 @@ async def logout(request: Request, response: Response):
     if not same_site_request(request):
         response.status_code = 403
         return {"detail": "Cross-site request refused"}
+    session = oidc.read_session(request.cookies.get(oidc.SESSION_COOKIE))
+    if session:
+        oidc.revoke(session)
     response.delete_cookie(oidc.SESSION_COOKIE, path="/")
     return {"ok": True}
