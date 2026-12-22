@@ -5,6 +5,7 @@ from fastapi.staticfiles import StaticFiles
 
 from vigilance.api.routes import api_router
 from vigilance.core.scheduler import lifespan
+from vigilance.web.oidc_routes import router as oidc_router
 from vigilance.web.routes import router as web_router
 
 app = FastAPI(title="Vigilance", lifespan=lifespan)
@@ -41,5 +42,6 @@ async def security_headers(request: Request, call_next):
 
 
 app.include_router(api_router)
+app.include_router(oidc_router)
 app.include_router(web_router)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web/static"), name="static")

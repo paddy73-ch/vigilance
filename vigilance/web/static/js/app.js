@@ -7,6 +7,8 @@
   // The token is kept in this browser (localStorage) until editing is locked again.
   const KEY = "vigilance.apiToken";
   let memoryToken = null;
+  // Sign-in with the identity provider (Pocket ID): { enabled, provider, user } from /api/auth/status.
+  const sso = { enabled: false, provider: "", user: null };
 
   const auth = {
     get() { try { return localStorage.getItem(KEY) || memoryToken; } catch (e) { return memoryToken; } },
@@ -15,10 +17,12 @@
     render() {
       const el = document.getElementById("auth-state");
       if (!el) return;
-      const on = !!auth.get();
+      const on = !!auth.get() || !!sso.user;
       el.dataset.unlocked = on ? "true" : "false";
       el.querySelector("[data-label]").textContent = on ? "Bearbeiten aktiv" : "Bearbeiten";
-      el.title = on ? "API-Token aus diesem Browser entfernen" : "API-Token eingeben, um Änderungen zu machen";
+      if (sso.user && !auth.get()) el.title = "Angemeldet als " + sso.user + ". Klicken zum Abmelden";
+      else if (on) el.title = "API-Token aus diesem Browser entfernen";
+      else el.title = sso.enabled ? "Mit " + sso.provider + " anmelden oder API-Token eingeben" : "API-Token eingeben, um Änderungen zu machen";
     },
     ask(message) {
       return new Promise((resolve) => {
@@ -45,6 +49,12 @@
         Object.assign(cancel, { type: "button", className: "btn", textContent: "Abbrechen" });
         const ok = document.createElement("button");
         Object.assign(ok, { type: "submit", className: "btn btn-primary", textContent: "Freischalten" });
+        if (sso.enabled) {
+          const login = document.createElement("a");
+          Object.assign(login, { className: "btn", textContent: "Mit " + sso.provider + " anmelden" });
+          login.href = "/auth/oidc/login?next=" + encodeURIComponent(location.pathname + location.search);
+          actions.append(login);
+        }
         actions.append(cancel, ok);
         form.append(h, p, user, input, actions);
         scrim.append(form);
@@ -77,6 +87,7 @@
     if (!url || !isWriteApi(url, method)) return originalFetch(input, init);
     let resp = await originalFetch(input, withToken(init, auth.get()));
     if (resp.status !== 401) return resp;
+    if (sso.user) { sso.user = null; auth.render(); } // Sitzung abgelaufen
     const hadToken = !!auth.get();
     if (hadToken) auth.clear();
     const token = await auth.ask(hadToken ? "Der gespeicherte Token ist nicht mehr gültig. Bitte den aktuellen Token eingeben." : null);
@@ -374,10 +385,20 @@
   });
 
   document.addEventListener("DOMContentLoaded", async () => {
+    try {
+      const st = await (await originalFetch("/api/auth/status")).json();
+      sso.enabled = !!st.oidc; sso.provider = st.provider || ""; sso.user = st.user || null;
+    } catch (e) { /* ohne Anmeldedienst bleibt alles wie bisher */ }
     auth.render();
     const el = document.getElementById("auth-state");
     if (el) el.addEventListener("click", async () => {
       if (auth.get()) { auth.clear(); toast("Bearbeitung gesperrt."); return; }
+      if (sso.user) {
+        const out = await originalFetch("/api/auth/logout", { method: "POST" });
+        if (out.ok) { sso.user = null; auth.render(); toast("Abgemeldet."); }
+        else toast("Abmelden hat nicht geklappt.", true);
+        return;
+      }
       const token = await auth.ask();
       if (!token) return;
       const resp = await originalFetch("/api/auth/me", { headers: { Authorization: "Bearer " + token } });

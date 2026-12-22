@@ -2,6 +2,8 @@
 
 * Reading needs no login (access is limited by the network: LAN/VPN firewall).
 * Writing needs the API token (``Authorization: Bearer <token>``).
+* A browser session from the OpenID Connect sign-in (``vigilance.core.oidc``) also allows writing.
+  Changes sent with that cookie must come from this site (``Origin``/``Sec-Fetch-Site`` check).
 * A reverse-proxy user header (``Remote-User``) is only trusted when the request
   comes from one of ``VIGILANCE_TRUSTED_PROXIES`` (IPs/CIDRs, comma separated).
   Without trusted proxies the header is ignored, so it cannot be spoofed by a
@@ -18,7 +20,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vigilance.config import settings
-from vigilance.core import auth_token
+from vigilance.core import auth_token, oidc
 from vigilance.database.base import get_db
 
 logger = logging.getLogger(__name__)
@@ -31,7 +33,7 @@ class User:
     username: str
     is_admin: bool = False
     can_write: bool = False
-    auth_method: str = "unknown"  # proxy, token
+    auth_method: str = "unknown"  # proxy, token, oidc
 
 
 @lru_cache(maxsize=8)
@@ -58,6 +60,19 @@ def is_trusted_proxy(ip: str) -> bool:
     except ValueError:
         return False
     return any(addr in net for net in _parse_networks(settings.trusted_proxies))
+
+
+def same_site_request(request: Request) -> bool:
+    """Reads are always fine; changes made with a cookie must come from this site."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return True
+    if request.headers.get("sec-fetch-site") == "same-origin":
+        return True
+    origin = request.headers.get("origin")
+    host = request.headers.get("host")
+    if not origin or not host:
+        return False
+    return origin.split("://", 1)[-1] == host
 
 
 def _bearer(request: Request) -> Optional[str]:
@@ -87,6 +102,12 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
             detail="Invalid API token",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    session = oidc.read_session(request.cookies.get(oidc.SESSION_COOKIE))
+    if session:
+        if not same_site_request(request):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cross-site request refused")
+        return User(username=session.username, is_admin=True, can_write=True, auth_method="oidc")
 
     remote_user = request.headers.get(settings.remote_user_header or "Remote-User")
     if remote_user and settings.auth_mode in ("proxy", "both") and is_trusted_proxy(ip):
