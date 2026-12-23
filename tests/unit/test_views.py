@@ -636,3 +636,29 @@ async def test_restriction_not_proposed_again_while_data_lags(client, any_engine
         inv.last_scan_status, inv.last_scan_at = "ok", datetime.utcnow()
         await db.commit()
     assert rows(await client.get("/api/threats/restrictions"))  # scanned after it and still open: again
+
+
+@pytest.mark.asyncio
+async def test_port_allow_with_note(client, any_engine):
+    """"Zulassen": needs a note, then the port is no longer proposed; taking it back proposes it again."""
+    from vigilance.database.models import Inventory
+    maker = async_sessionmaker(any_engine, class_=AsyncSession, expire_on_commit=False)
+    async with maker() as db:
+        inv = await db.get(Inventory, client.hosts["adguard"].id)
+        sock = {"proto": "tcp", "port": "3000", "local": "0.0.0.0:3000", "process": "AdGuardHome", "loopback": False}
+        inv.removal_check = json.dumps({"exposure": {"supported": True, "root": True, "running": ["a"],
+                                                     "listening": {"a": [sock]}}})
+        await db.commit()
+    body = {"inventory_id": client.hosts["adguard"].id, "proto": "tcp", "port": "3000"}
+
+    def row(d):
+        return [r for r in d.json()["rows"] if r["port"] == "3000"][0]
+
+    assert not row(await client.get("/api/threats/restrictions"))["keep_open"]
+    assert (await client.put("/api/threats/port-allow", json={**body, "note": "  "}, headers=AUTH)).status_code == 400
+    assert (await client.put("/api/threats/port-allow", json={**body, "note": "Webinterface fürs LAN"}, headers=AUTH)).status_code == 200
+    r = row(await client.get("/api/threats/restrictions"))
+    assert r["keep_open"] and r["allowed"] and r["allow_note"] == "Webinterface fürs LAN" and "Bewusst" in r["why"]
+    assert (await client.put("/api/threats/port-allow", json={**body, "note": None}, headers=AUTH)).status_code == 200
+    r = row(await client.get("/api/threats/restrictions"))
+    assert not r["keep_open"] and not r["allowed"]

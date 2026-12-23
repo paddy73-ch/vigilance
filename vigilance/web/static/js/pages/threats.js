@@ -38,6 +38,23 @@ document.addEventListener("alpine:init", () => {
       return this.rs.rows.filter((r) => r.ssh_off && !r.pending && !seen.has(r.host.id) && seen.add(r.host.id))
         .map((r) => r.host.name).sort().join(", ");
     },
+    // "Zulassen": the port stays open on purpose; the note says why
+    allowing: null,
+    startAllow(r) { this.allowing = { key: r.host.id + r.proto + r.port, row: r, note: "" }; },
+    async saveAllow() {
+      const a = this.allowing;
+      if (!a || !a.note.trim()) { V.toast("Bitte eine Begründung angeben", true); return; }
+      await this.putAllow(a.row, a.note.trim());
+      this.allowing = null;
+    },
+    async putAllow(r, note) {
+      try {
+        await V.api("/api/threats/port-allow", { method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ inventory_id: r.host.id, proto: r.proto, port: r.port, note }) });
+        V.toast(note === null ? "Zulassung aufgehoben, der Port wird wieder vorgeschlagen" : "Zugelassen: " + r.host.name + " " + r.proto + "/" + r.port);
+        await this.loadRestrictions();
+      } catch (e) { V.toast(e.message, true); }
+    },
     async refreshAll() {
       await this.load();
       await this.loadPending();

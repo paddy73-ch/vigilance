@@ -6,6 +6,11 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Offene Ports zulassen:** Bei „Ports ohne Einschränkung“ gibt es neben jedem Vorschlag „Zulassen …“. Du
+  schreibst dazu, warum der Port offen sein soll. Vigilance schlägt ihn dann nicht mehr zum Einschränken vor und
+  zeigt die Begründung in der Zeile; „Zulassung aufheben“ bringt den Vorschlag zurück.
+
+### Neu
 - **Anmelden mit einem OpenID-Connect-Dienst (z. B. Pocket ID):** Im Dialog von „Bearbeiten“ steht „Mit Pocket ID
   anmelden“. Wer in der erlaubten Gruppe ist, kann danach Änderungen machen, 12 Stunden lang, ohne Token. Aktiv wird es
   erst mit Issuer, Client-ID und -Secret, `VIGILANCE_OIDC_REQUIRED_GROUPS`, `VIGILANCE_PUBLIC_URL` und einem

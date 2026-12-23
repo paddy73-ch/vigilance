@@ -82,7 +82,7 @@
     <p class="panel-pad faint">Ports von Containern und VMs, die keine Firewall einschränkt, mit einem Vorschlag, wer zugreifen darf. Die Quellen kannst du ändern (mehrere mit Komma). Vigilance setzt nur Regeln für diese Ports in der Proxmox-Firewall des Gasts; andere Ports ändern sich nicht. Jede Änderung hat 5 Minuten Probezeit.</p>
     <table class="rows restrict-table">
       <thead><tr><th><input type="checkbox" aria-label="Alle Vorschläge auswählen" :checked="rsAllChecked()" @change="rsCheckAll($event.target.checked)"></th>
-        <th>Host</th><th>Port</th><th>Lauscht auf</th><th>Erlauben von</th><th>Warum</th></tr></thead>
+        <th>Host</th><th>Port</th><th>Lauscht auf</th><th>Erlauben von</th><th>Warum</th><th></th></tr></thead>
       <tbody>
         <template x-for="r in rs.rows" :key="r.host.id + r.proto + r.port">
           <tr :class="{ faint: r.keep_open || r.pending }">
@@ -94,10 +94,26 @@
             <td data-label="Erlauben von">
               <template x-if="!r.keep_open && !r.ssh_off"><input class="input input-sm" x-model="r.src" :disabled="r.pending" aria-label="Quellen"></template>
               <a x-show="r.ssh_off" class="btn btn-sm" :href="'/hosts/' + r.host.id + '#ssh'">SSH-Dienst abschalten</a>
-              <span x-show="r.keep_open" class="faint">bleibt offen</span>
+              <span x-show="r.keep_open && !r.allowed" class="faint">bleibt offen</span>
+              <span x-show="r.allowed" class="tag">zugelassen</span>
               <span x-show="r.pending" class="faint">Änderung wartet auf Bestätigung</span>
             </td>
             <td data-label="Warum" class="faint small" x-text="r.why"></td>
+            <td>
+              <template x-if="allowing && allowing.key === r.host.id + r.proto + r.port">
+                <form class="row-gap" @submit.prevent="saveAllow()" @keydown.escape="allowing = null">
+                  <input class="input input-sm" x-model="allowing.note" maxlength="300" placeholder="Warum soll der Port offen sein?" aria-label="Begründung" x-init="$nextTick(() => $el.focus())">
+                  <button class="btn btn-sm btn-primary" type="submit">Zulassen</button>
+                  <button class="btn btn-sm" type="button" @click="allowing = null">Abbrechen</button>
+                </form>
+              </template>
+              <template x-if="!(allowing && allowing.key === r.host.id + r.proto + r.port)">
+                <span>
+                  <button class="btn btn-sm" x-show="!r.keep_open && !r.ssh_off && !r.pending" @click="startAllow(r)">Zulassen …</button>
+                  <button class="btn btn-sm" x-show="r.allowed" @click="putAllow(r, null)">Zulassung aufheben</button>
+                </span>
+              </template>
+            </td>
           </tr>
         </template>
       </tbody>
