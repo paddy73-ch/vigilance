@@ -78,12 +78,31 @@ async def make_backup(directory: Optional[Path] = None, url: Optional[str] = Non
             raise RuntimeError(f"pg_dump fehlgeschlagen: {err.decode(errors='replace').strip()[:300]}")
     else:
         raise RuntimeError(f"Datenbank-Typ nicht unterstützt: {u.scheme}")
+    if dest.suffix == ".dump":
+        await _verify_dump(dest)
     if dest.stat().st_size == 0:
         dest.unlink(missing_ok=True)
         raise RuntimeError("Die Sicherung ist leer")
     prune(directory, keep)
     logger.info("Database backup written: %s (%d bytes)", dest, dest.stat().st_size)
     return dest
+
+
+async def _verify_dump(dest: Path) -> None:
+    """``pg_restore --list`` reads the whole table of contents; a damaged or cut-off dump fails here."""
+    try:
+        proc = await asyncio.create_subprocess_exec("pg_restore", "--list", str(dest), stdout=asyncio.subprocess.PIPE,
+                                                    stderr=asyncio.subprocess.PIPE)
+        out, err = await asyncio.wait_for(proc.communicate(), 60)
+    except FileNotFoundError:
+        raise RuntimeError("pg_restore ist nicht installiert")
+    except asyncio.TimeoutError:
+        proc.kill()
+        dest.unlink(missing_ok=True)
+        raise RuntimeError("pg_restore --list brauchte über 60 s")
+    if proc.returncode != 0 or b"TABLE" not in out:
+        dest.unlink(missing_ok=True)
+        raise RuntimeError(f"Der Dump ist nicht lesbar: {err.decode(errors='replace').strip()[:200] or 'keine Tabellen'}")
 
 
 async def backup_job() -> None:
