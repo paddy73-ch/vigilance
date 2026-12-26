@@ -75,6 +75,23 @@
           </div>
         </section>
       </template>
+      <template x-if="h.pve_cves">
+        <section class="panel panel-pad stack" id="pve-cves">
+          <h2>Proxmox VE: bekannte Lücken</h2>
+          <p class="muted mt-6">Version <span x-text="h.pve_cves.version"></span> laut NVD (Stand <span x-text="(h.pve_cves.checked_at || '').slice(0, 10)"></span>). NVD kennt nicht jede Proxmox-Meldung, „nichts gefunden“ heisst nicht „nichts da“. Den Proxmox-Kernel prüft Vigilance nicht.</p>
+          <p class="muted" x-show="h.pve_cves.error" x-text="h.pve_cves.error"></p>
+          <p class="muted" x-show="!h.pve_cves.error && !(h.pve_cves.cves || []).length">Keine bekannte Lücke für diese Version.</p>
+          <ul class="muted">
+            <template x-for="c in (h.pve_cves.cves || [])" :key="c.id">
+              <li><a :href="'https://nvd.nist.gov/vuln/detail/' + c.id" target="_blank" rel="noopener" x-text="c.id"></a>
+                <span x-show="c.severity" x-text="' · ' + c.severity + (c.score ? ' ' + c.score : '')"></span>
+                <span x-show="c.kev"> · wird aktiv ausgenutzt (CISA KEV)</span>
+                <span x-show="c.state === 'unclear'"> · Betroffenheit unklar</span>
+                <span class="faint" x-text="' – ' + c.summary"></span></li>
+            </template>
+          </ul>
+        </section>
+      </template>
       <template x-if="h.restart">
         <section class="panel panel-pad stack" id="restart-needed">
           <h2 x-text="h.restart.reboot ? 'Neustart nötig' : 'Dienste neu starten'"></h2>

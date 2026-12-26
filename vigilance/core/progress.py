@@ -28,6 +28,7 @@ LABELS = {
     "nvd": "NVD abgleichen",
     "match": "Funde zuordnen",
     "router": "Router prüfen",
+    "pve_cves": "Proxmox VE prüfen",
 }
 
 

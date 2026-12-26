@@ -23,6 +23,7 @@ from vigilance.cve.advisories import merge_advisories, same_vulnerability, vuln_
 from vigilance.cve.platforms import os_hint, os_label
 from vigilance.core.security import User
 from vigilance.cve.matcher import compare_debian_versions
+from vigilance.database import crud
 from vigilance.database.models import (
     CVEEntry,
     CVESyncStatus,
@@ -636,6 +637,19 @@ def auto_updates_section(inv) -> Optional[dict]:
     return auto_updates(ex)
 
 
+async def pve_cves_section(db: AsyncSession, inv) -> Optional[dict]:
+    """Known CVEs of Proxmox VE itself on the node's host page (stored by the scan, see discovery/pve_cves.py)."""
+    if not inv or inv.type != "node":
+        return None
+    from vigilance.discovery.pve_cves import STATE_KEY
+    raw = await crud.get_setting(db, STATE_KEY)
+    try:
+        state = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return state if state and state.get("version") else None
+
+
 def restart_section(inv) -> Optional[dict]:
     """Does the host need a reboot or a restart of services for its updates to take effect?"""
     if not inv:
@@ -746,6 +760,7 @@ async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
         "ssh_login": ssh_login_section(inv),
         "auto_updates": auto_updates_section(inv),
         "restart": restart_section(inv),
+        "pve_cves": await pve_cves_section(db, inv),
         "build_tools": await build_section(db, inv),
         "foreign_sources": foreign_sources(inv.upgrade_check if inv else None, installed_versions),
     }
