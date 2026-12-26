@@ -172,6 +172,16 @@ def init_scheduler() -> AsyncIOScheduler:
 
     _add_digest_job(scheduler)
     from vigilance.core.db_backup import backup_job
+    from vigilance.core.weekly_report import report_job
+    scheduler.add_job(
+        report_job,
+        CronTrigger(day_of_week="mon", hour=7, minute=0),
+        id="weekly_report",
+        name="Wochenbericht per Gotify",
+        misfire_grace_time=3600,
+        coalesce=True,
+        max_instances=1,
+    )
     scheduler.add_job(
         backup_job,
         CronTrigger(hour=3, minute=30),

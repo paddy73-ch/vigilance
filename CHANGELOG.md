@@ -6,6 +6,10 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Wochenbericht per Gotify:** Montag 07:00 UTC (08:00 Schweizer Winterzeit) eine kurze Zusammenfassung: offene
+  Befunde nach Schweregrad und wie viele davon einen Fix haben, neu und behoben in den letzten 7 Tagen und welche
+  Hosts auf einen Neustart warten. Nur wenn Gotify eingeschaltet ist.
+### Neu
 - **Tägliche Sicherung der Vigilance-Datenbank:** Um 03:30 UTC (04:30/05:30 Schweizer Zeit) schreibt Vigilance einen
   Dump (`pg_dump -Fc`, bei SQLite eine Kopie) nach `/app/data/backups` und behält die letzten 14. Schlägt es
   fehl, kommt eine Gotify-Meldung. Zurückspielen: `pg_restore -c -d vigilance <Datei>`. Die Dateien liegen auf
