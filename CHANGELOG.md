@@ -11,6 +11,18 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   Sicherheitsupdates“ mit dem Knopf „Einschalten“ (mit Snapshot wie sonst, auf dem Proxmox-Host gesperrt). Vigilance
   installiert das Paket und schreibt eine eigene Datei in `/etc/apt/apt.conf.d/`; eingespielt werden nur die
   Sicherheitsquellen. „Rückgängig“ entfernt die Datei wieder.
+- **Wochenbericht per Gotify:** Montag 07:00 UTC (08:00 Schweizer Winterzeit) eine kurze Zusammenfassung: offene
+  Befunde nach Schweregrad und wie viele davon einen Fix haben, neu und behoben in den letzten 7 Tagen und welche
+  Hosts auf einen Neustart warten. Nur wenn Gotify eingeschaltet ist.
+- **Sicherungen wegkopieren und prüfen:** `scripts/backup-pull.sh [Ordner]` holt die Datenbanksicherungen aus dem
+  Container auf deinen Rechner oder einen NAS-Mount (nur Kopieren, im Container wird nichts gelöscht).
+  `scripts/backup-verify.sh` spielt die neueste Sicherung in eine Wegwerf-Datenbank ein, vergleicht die
+  Tabellenzahl mit der laufenden Datenbank und räumt wieder auf.
+- **Vigilance meldet, wenn es selbst stockt:** Stündlich prüft es, ob der letzte erfolgreiche Scan älter als
+  36 Stunden ist oder eine eingeschaltete Quelle seit 3 Tagen fehlschlägt, und schickt dann eine Gotify-Meldung
+  (dasselbe Problem höchstens einmal am Tag).
+- **Sicherung wird geprüft:** Nach jedem Dump liest `pg_restore --list` das Inhaltsverzeichnis. Ist der Dump
+  beschädigt, wird er gelöscht und eine Gotify-Meldung geschickt.
 ### Neu
 - **Tägliche Sicherung der Vigilance-Datenbank:** Um 03:30 UTC (04:30/05:30 Schweizer Zeit) schreibt Vigilance einen
   Dump (`pg_dump -Fc`, bei SQLite eine Kopie) nach `/app/data/backups` und behält die letzten 14. Schlägt es
