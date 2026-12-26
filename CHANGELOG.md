@@ -6,6 +6,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Wochenbericht per Gotify:** Montag 07:00 UTC (08:00 Schweizer Winterzeit) eine kurze Zusammenfassung: offene
+  Befunde nach Schweregrad und wie viele davon einen Fix haben, neu und behoben in den letzten 7 Tagen und welche
+  Hosts auf einen Neustart warten. Nur wenn Gotify eingeschaltet ist.
 - **Sicherungen wegkopieren und prüfen:** `scripts/backup-pull.sh [Ordner]` holt die Datenbanksicherungen aus dem
   Container auf deinen Rechner oder einen NAS-Mount (nur Kopieren, im Container wird nichts gelöscht).
   `scripts/backup-verify.sh` spielt die neueste Sicherung in eine Wegwerf-Datenbank ein, vergleicht die
