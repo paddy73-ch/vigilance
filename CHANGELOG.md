@@ -6,6 +6,10 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Sicherungen wegkopieren und prüfen:** `scripts/backup-pull.sh [Ordner]` holt die Datenbanksicherungen aus dem
+  Container auf deinen Rechner oder einen NAS-Mount (nur Kopieren, im Container wird nichts gelöscht).
+  `scripts/backup-verify.sh` spielt die neueste Sicherung in eine Wegwerf-Datenbank ein, vergleicht die
+  Tabellenzahl mit der laufenden Datenbank und räumt wieder auf.
 - **Tägliche Sicherung der Vigilance-Datenbank:** Um 03:30 UTC (04:30/05:30 Schweizer Zeit) schreibt Vigilance einen
   Dump (`pg_dump -Fc`, bei SQLite eine Kopie) nach `/app/data/backups` und behält die letzten 14. Schlägt es
   fehl, kommt eine Gotify-Meldung. Zurückspielen: `pg_restore -c -d vigilance <Datei>`. Die Dateien liegen auf
