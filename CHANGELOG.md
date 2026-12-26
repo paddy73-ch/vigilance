@@ -6,6 +6,11 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **„Neustart nötig“ auf der Host-Seite:** Der Scan prüft jetzt, ob installierte Updates erst nach einem Neustart
+  wirken: Hinweis des Paketsystems (`/var/run/reboot-required`) oder ein neuerer Kernel als der laufende (VMs und
+  Proxmox-Host). Auf Containern und VMs nennt die Seite zusätzlich Prozesse, die noch ersetzte Bibliotheken
+  nutzen („Dienste neu starten“). Vigilance startet nichts selbst neu. Setzt einen Scan mit root-Rechten voraus.
+### Neu
 - **Offene Ports zulassen:** Bei „Ports ohne Einschränkung“ gibt es neben jedem Vorschlag „Zulassen …“. Du
   schreibst dazu, warum der Port offen sein soll. Vigilance schlägt ihn dann nicht mehr zum Einschränken vor und
   zeigt die Begründung in der Zeile; „Zulassung aufheben“ bringt den Vorschlag zurück.

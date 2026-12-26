@@ -38,6 +38,20 @@ if command -v nft >/dev/null 2>&1; then
     printf '@nft '; nft -j list table "$fam" "$name" 2>/dev/null | tr -d '\n'; echo
   done
 fi
+# restart needed: reboot flag of the package system, a kernel newer than the running one, and processes
+# that still use a library file that an update replaced (deleted on disk)
+if [ -f /var/run/reboot-required ]; then
+  echo "@reboot yes"
+  [ -r /var/run/reboot-required.pkgs ] && sort -u /var/run/reboot-required.pkgs | head -20 | sed 's/^/@rebootpkg /'
+fi
+RUNK=$(uname -r 2>/dev/null)
+NEWK=$(ls /boot/vmlinuz-* 2>/dev/null | sed 's|.*/vmlinuz-||' | sort -V | tail -n 1)
+[ -n "$RUNK" ] && [ -n "$NEWK" ] && echo "@kernel $RUNK $NEWK"
+for d in /proc/[0-9]*; do
+  same "${d#/proc/}" || continue
+  grep -qE ' /(usr|lib|lib64|opt)/[^ ]*\.so[^ ]* \(deleted\)$' "$d/maps" 2>/dev/null \
+    && echo "@stale ${d#/proc/} $(cat "$d/comm" 2>/dev/null)"
+done
 # SSH server login settings as sshd itself resolves them (needs root for the host keys); never keys or users
 SSHD=$(command -v sshd 2>/dev/null || { [ -x /usr/sbin/sshd ] && echo /usr/sbin/sshd; })
 if [ -n "$SSHD" ]; then

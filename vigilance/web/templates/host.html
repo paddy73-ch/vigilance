@@ -75,6 +75,15 @@
           </div>
         </section>
       </template>
+      <template x-if="h.restart">
+        <section class="panel panel-pad stack" id="restart-needed">
+          <h2 x-text="h.restart.reboot ? 'Neustart nötig' : 'Dienste neu starten'"></h2>
+          <p class="muted mt-6" x-show="h.restart.reboot">Updates sind installiert, wirken aber erst nach einem Neustart des Hosts.</p>
+          <ul class="muted" x-show="h.restart.kernel"><li>Läuft mit Kernel <span x-text="h.restart.kernel && h.restart.kernel.running"></span>, installiert ist <span x-text="h.restart.kernel && h.restart.kernel.installed"></span>.</li></ul>
+          <p class="muted" x-show="h.restart.packages.length">Grund laut Paketsystem: <span x-text="h.restart.packages.join(', ')"></span></p>
+          <p class="muted" x-show="h.restart.stale.length">Diese Prozesse nutzen noch ersetzte Bibliotheken: <span x-text="h.restart.stale.join(', ')"></span>. Ein Neustart der Dienste genügt; <code>needrestart</code> zeigt, welche.</p>
+        </section>
+      </template>
       <template x-if="h.ssh_login && (h.ssh_login.issues.length || h.ssh_login.hardened)">
         <section class="panel panel-pad stack" id="ssh-login">
           <div class="action-bar">

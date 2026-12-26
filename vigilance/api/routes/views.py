@@ -624,6 +624,19 @@ def ssh_login_section(inv) -> Optional[dict]:
             "hardened": (ex.get("sshd") or {}).get("vigilance") == "yes"}
 
 
+def restart_section(inv) -> Optional[dict]:
+    """Does the host need a reboot or a restart of services for its updates to take effect?"""
+    if not inv:
+        return None
+    from vigilance.discovery.exposure import restart_needed
+    try:
+        ex = (json.loads(inv.removal_check or "{}") or {}).get("exposure") or {}
+    except ValueError:
+        ex = {}
+    res = restart_needed(ex, inv.type)
+    return res if res and (res["reboot"] or res["stale"]) else None
+
+
 @router.get("/hosts/{inventory_id}")
 async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
                    _: Optional[User] = Depends(get_current_user_optional)):
@@ -719,6 +732,7 @@ async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
         "kernel": kernel_section(inv),
         "ssh_server": await ssh_section(db, inv),
         "ssh_login": ssh_login_section(inv),
+        "restart": restart_section(inv),
         "build_tools": await build_section(db, inv),
         "foreign_sources": foreign_sources(inv.upgrade_check if inv else None, installed_versions),
     }

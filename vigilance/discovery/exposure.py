@@ -59,6 +59,7 @@ def parse_exposure(output: str) -> Optional[dict]:
     nft_ok = False
     zoraxy = None
     sshd: Dict[str, str] = {}
+    restart: dict = {"reboot": False, "packages": [], "kernel": None, "stale": []}
     for line in output.splitlines():
         if line.startswith("@uid "):
             uid = line[5:].strip()
@@ -91,6 +92,19 @@ def parse_exposure(output: str) -> Optional[dict]:
             parts = line.split()
             if len(parts) >= 3:
                 sshd[parts[1].lower()] = parts[2].lower()
+        elif line.strip() == "@reboot yes":
+            restart["reboot"] = True
+        elif line.startswith("@rebootpkg "):
+            restart["packages"].append(line[11:].strip())
+        elif line.startswith("@kernel "):
+            parts = line.split()
+            if len(parts) == 3 and parts[1] != parts[2]:
+                restart["kernel"] = {"running": parts[1], "installed": parts[2]}
+        elif line.startswith("@stale "):
+            parts = line.split(None, 2)
+            name = parts[2].strip() if len(parts) > 2 else ""
+            if name and name not in restart["stale"]:
+                restart["stale"].append(name)
         elif line.startswith("@o "):
             pkgs, sep, path = line[3:].partition(": /")
             if not sep:
@@ -110,7 +124,7 @@ def parse_exposure(output: str) -> Optional[dict]:
                 listening[pkg].append(entry)
     return {"supported": True, "root": uid == "0", "running": running,
             "listening": {k: v for k, v in sorted(listening.items())}, "guestfw": guestfw, "zoraxy": zoraxy,
-            "sshd": sshd or None}
+            "sshd": sshd or None, "restart": restart}
 
 
 # Login settings of the SSH server that let someone in without a key. PermitRootLogin only counts as
@@ -135,6 +149,24 @@ def sshd_weaknesses(exposure: Optional[dict]) -> Optional[List[dict]]:
                 continue  # without PAM keyboard-interactive has no password backend in OpenSSH on Debian
             out.append({"key": key, "value": cfg[key], "text": text})
     return out
+
+
+def restart_needed(exposure: Optional[dict], host_type: Optional[str] = None) -> Optional[dict]:
+    """What a host still needs before its updates protect it: {reboot, packages, kernel, stale, services}.
+
+    None when unknown (not scanned with root, no dpkg, older scan). ``reboot`` is true when the package system
+    asks for one, or when a newer kernel than the running one is installed (not for containers: they run the
+    host's kernel). ``stale`` lists processes that still use replaced libraries; restarting them is enough.
+    """
+    if not exposure or not exposure.get("supported") or not exposure.get("root") or "restart" not in exposure:
+        return None
+    r = exposure["restart"]
+    kernel = None if host_type == "lxc" else r.get("kernel")
+    reboot = bool(r.get("reboot") and host_type != "lxc") or bool(kernel)
+    stale = sorted(r.get("stale") or [])
+    if not reboot and not stale:
+        return {"reboot": False, "packages": [], "kernel": None, "stale": []}
+    return {"reboot": reboot, "packages": list(r.get("packages") or []), "kernel": kernel, "stale": stale}
 
 
 def sshd_listening(exposure: Optional[dict]) -> bool:
