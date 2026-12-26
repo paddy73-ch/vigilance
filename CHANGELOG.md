@@ -6,6 +6,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Automatische Sicherheitsupdates prüfen und einschalten:** Der Scan liest pro Container und VM, ob
+  `unattended-upgrades` installiert und eingeschaltet ist. Fehlt es, zeigt die Host-Seite „Automatische
+  Sicherheitsupdates“ mit dem Knopf „Einschalten“ (mit Snapshot wie sonst, auf dem Proxmox-Host gesperrt). Vigilance
+  installiert das Paket und schreibt eine eigene Datei in `/etc/apt/apt.conf.d/`; eingespielt werden nur die
+  Sicherheitsquellen. „Rückgängig“ entfernt die Datei wieder.
+### Neu
 - **Tägliche Sicherung der Vigilance-Datenbank:** Um 03:30 UTC (04:30/05:30 Schweizer Zeit) schreibt Vigilance einen
   Dump (`pg_dump -Fc`, bei SQLite eine Kopie) nach `/app/data/backups` und behält die letzten 14. Schlägt es
   fehl, kommt eine Gotify-Meldung. Zurückspielen: `pg_restore -c -d vigilance <Datei>`. Die Dateien liegen auf

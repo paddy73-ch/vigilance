@@ -59,6 +59,7 @@ def parse_exposure(output: str) -> Optional[dict]:
     nft_ok = False
     zoraxy = None
     sshd: Dict[str, str] = {}
+    unattended: Dict[str, str] = {}
     restart: dict = {"reboot": False, "packages": [], "kernel": None, "stale": []}
     for line in output.splitlines():
         if line.startswith("@uid "):
@@ -92,6 +93,10 @@ def parse_exposure(output: str) -> Optional[dict]:
             parts = line.split()
             if len(parts) >= 3:
                 sshd[parts[1].lower()] = parts[2].lower()
+        elif line.startswith("@unattended "):
+            parts = line.split()
+            if len(parts) >= 2:
+                unattended[parts[1]] = parts[2] if len(parts) > 2 else ""
         elif line.strip() == "@reboot yes":
             restart["reboot"] = True
         elif line.startswith("@rebootpkg "):
@@ -124,7 +129,8 @@ def parse_exposure(output: str) -> Optional[dict]:
                 listening[pkg].append(entry)
     return {"supported": True, "root": uid == "0", "running": running,
             "listening": {k: v for k, v in sorted(listening.items())}, "guestfw": guestfw, "zoraxy": zoraxy,
-            "sshd": sshd or None, "restart": restart}
+            "sshd": sshd or None, "restart": restart,
+            "unattended": unattended or None}
 
 
 # Login settings of the SSH server that let someone in without a key. PermitRootLogin only counts as
@@ -167,6 +173,16 @@ def restart_needed(exposure: Optional[dict], host_type: Optional[str] = None) ->
     if not reboot and not stale:
         return {"reboot": False, "packages": [], "kernel": None, "stale": []}
     return {"reboot": reboot, "packages": list(r.get("packages") or []), "kernel": kernel, "stale": stale}
+
+
+def auto_updates(exposure: Optional[dict]) -> Optional[dict]:
+    """Automatic security updates of a host: {installed, enabled, vigilance}; None when unknown."""
+    u = (exposure or {}).get("unattended")
+    if not u or not exposure.get("root"):
+        return None
+    enabled = u.get("periodic", "").strip() not in ("", "0")
+    return {"installed": u.get("installed") is not None and "missing" not in u, "enabled": enabled and "missing" not in u,
+            "vigilance": u.get("vigilance") == "yes"}
 
 
 def sshd_listening(exposure: Optional[dict]) -> bool:
