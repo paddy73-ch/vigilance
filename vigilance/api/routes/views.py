@@ -649,18 +649,6 @@ def restart_section(inv) -> Optional[dict]:
     return res if res and (res["reboot"] or res["stale"]) else None
 
 
-def auto_updates_section(inv) -> Optional[dict]:
-    """Automatic security updates (unattended-upgrades) of a container or VM; None when unknown."""
-    if not inv or inv.type not in ("lxc", "qemu"):
-        return None
-    from vigilance.discovery.exposure import auto_updates
-    try:
-        ex = (json.loads(inv.removal_check or "{}") or {}).get("exposure") or {}
-    except ValueError:
-        ex = {}
-    return auto_updates(ex)
-
-
 @router.get("/hosts/{inventory_id}")
 async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
                    _: Optional[User] = Depends(get_current_user_optional)):
@@ -758,7 +746,6 @@ async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
         "ssh_login": ssh_login_section(inv),
         "auto_updates": auto_updates_section(inv),
         "restart": restart_section(inv),
-        "auto_updates": auto_updates_section(inv),
         "build_tools": await build_section(db, inv),
         "foreign_sources": foreign_sources(inv.upgrade_check if inv else None, installed_versions),
     }
