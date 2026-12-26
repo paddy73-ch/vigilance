@@ -6,6 +6,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Bekannte Lücken von Proxmox VE selbst:** Nach jedem Scan fragt Vigilance NVD nach dem Produkt
+  `proxmox:virtual_environment` und gleicht die Version von `pve-manager` mit den Versionsbereichen ab. Treffer
+  stehen auf der Host-Seite des Proxmox-Hosts („Proxmox VE: bekannte Lücken“), mit Schweregrad und Hinweis auf
+  CISA KEV. Nicht erfasst bleiben der Proxmox-Kernel und Proxmox Backup Server; NVD kennt nicht jede Meldung.
+  Braucht die NVD-Quelle (Verwaltung › Quellen).
+### Neu
 - **Automatische Sicherheitsupdates prüfen und einschalten:** Der Scan liest pro Container und VM, ob
   `unattended-upgrades` installiert und eingeschaltet ist. Fehlt es, zeigt die Host-Seite „Automatische
   Sicherheitsupdates“ mit dem Knopf „Einschalten“ (mit Snapshot wie sonst, auf dem Proxmox-Host gesperrt). Vigilance

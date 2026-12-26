@@ -42,7 +42,8 @@ geprüften Daten“.
 | `tailscale`, `crowdsec`, `containerd.io` aus Herstellerquellen | OSV/GitHub über das Go-Modul | gut für Versionen; das Betriebssystem fehlt meist (siehe unten) |
 | `tailscale` zusätzlich | Tailscale Security Bulletins (RSS) | mittel: Versionen und Plattformen werden aus dem Text gelesen |
 | Proxmox-Builds von Debian-Paketen (apparmor, corosync, ceph, grub …) | Debian-Daten unter gleichem Namen | ungenau: installiert ist der Build von Proxmox, nicht die Debian-Version |
-| Proxmox-eigene Pakete (`pve-*`, `proxmox-*`, `libpve-*`), `docker-ce` und weitere Herstellerpakete | keine | **nicht geprüft**; das Host-Detail listet sie unter „Pakete aus fremden Paketquellen“ |
+| Proxmox VE selbst (Version von `pve-manager`) | NVD, nach CPE `proxmox:virtual_environment` | mittel: NVD kennt nicht jede Proxmox-Meldung; erscheint nur auf der Host-Seite des Proxmox-Hosts, nicht in den Befunden |
+| Übrige Proxmox-Pakete (`proxmox-*`, `libpve-*`), der Proxmox-Kernel, `docker-ce` und weitere Herstellerpakete | keine | **nicht geprüft**; das Host-Detail listet sie unter „Pakete aus fremden Paketquellen“ |
 
 `docker-ce` ist bewusst keinem Go-Modul zugeordnet: Unter `github.com/docker/docker` haben die Meldungen
 keine Fix-Version (jede Version gälte als betroffen), und die Versionen von Docker 29 lassen sich nicht

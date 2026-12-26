@@ -213,9 +213,8 @@ def affected(version: str, match: dict) -> Optional[bool]:
     return True
 
 
-async def firmware_cves(model: str, version: str) -> List[dict]:
-    """NVD entries for the model's firmware that apply to ``version`` (or cannot be narrowed down)."""
-    cpe = f"cpe:2.3:o:asus:{model.lower()}_firmware"
+async def nvd_fetch(cpe: str) -> dict:
+    """NVD's answer for all CVEs that match a CPE (virtualMatchString); raises RuntimeError when NVD fails."""
     # one small query: no API key needed (an invalid key makes NVD answer 404 for everything)
     headers = {"Accept": "application/json", "User-Agent": "Vigilance/1.0"}
     # NVD answers 404 when the colons of the CPE are percent-encoded: build the query by hand, and fall
@@ -245,6 +244,12 @@ async def firmware_cves(model: str, version: str) -> List[dict]:
             await asyncio.sleep(3 * (attempt + 1))
     if data is None:
         raise RuntimeError(str(last))
+    return data
+
+
+async def firmware_cves(model: str, version: str) -> List[dict]:
+    """NVD entries for the model's firmware that apply to ``version`` (or cannot be narrowed down)."""
+    data = await nvd_fetch(f"cpe:2.3:o:asus:{model.lower()}_firmware")
     out = []
     for item in data.get("vulnerabilities") or []:
         c = item.get("cve") or {}

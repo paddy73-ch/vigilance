@@ -74,6 +74,12 @@ async def run_pipeline(
                             await router.refresh(db)
                     except Exception as exc:
                         logger.warning("Router check failed: %s", exc)
+                    try:  # Proxmox VE's own CVEs (NVD), from the pve-manager version of this scan
+                        from vigilance.discovery import pve_cves
+                        async with progress.step("pve_cves"):
+                            await pve_cves.refresh(db)
+                    except Exception as exc:
+                        logger.warning("Proxmox VE check failed: %s", exc)
                     steps = progress.finish()
                     await crud.complete_scan_run(
                         db, run_id, "completed",
