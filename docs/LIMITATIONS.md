@@ -28,7 +28,8 @@ geprüften Daten“.
   „Home Assistant OS“ in Name und Beschreibung. Eine HAOS-VM mit anderem Namen, ohne Guest Agent oder
   ohne dieses Recht wird deshalb nicht erkannt; aktivierst du sie, scheitert der Scan an SSH.
 - Erfasst werden die Pakete des Paketmanagers (dpkg, apk, rpm). **Nicht erfasst** werden:
-  - Docker-Container und -Images und die Software darin (die Docker-Erkennung ist ausgeschaltet)
+  - die Software in Docker-Containern und -Images: Vigilance zeigt auf der Host-Seite nur Alter, Nutzung und
+    „latest“-Tags der Images, keine Sicherheitslücken
   - Sprachpakete ausserhalb des Paketmanagers: pip in virtuellen Umgebungen, npm, Go- und Rust-Programme,
     selbst kompilierte Software unter `/usr/local` oder `/opt`
   - Snap, Flatpak, AppImage

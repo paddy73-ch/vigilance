@@ -6,6 +6,11 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Docker-Images auf der Host-Seite:** Hat ein Container oder eine VM Docker, liest der Scan die Images (nur
+  lesen) und zeigt sie unter „Docker-Images“: Alter, ob ein laufender Container sie nutzt, und ob sie „latest“
+  nutzen. Laufende Images über 180 Tage und ungepinnte stehen als Zähler im Kopf. Auf Sicherheitslücken werden die
+  Images nicht geprüft; das bleibt ein eigener Schritt.
+### Neu
 - **Bekannte Lücken von Proxmox VE selbst:** Nach jedem Scan fragt Vigilance NVD nach dem Produkt
   `proxmox:virtual_environment` und gleicht die Version von `pve-manager` mit den Versionsbereichen ab. Treffer
   stehen auf der Host-Seite des Proxmox-Hosts („Proxmox VE: bekannte Lücken“), mit Schweregrad und Hinweis auf

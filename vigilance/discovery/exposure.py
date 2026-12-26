@@ -18,6 +18,7 @@ allows it; otherwise the result is marked partial and the threat page says "unbe
 import logging
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 from collections import defaultdict
 from typing import Dict, List, Optional
@@ -59,6 +60,7 @@ def parse_exposure(output: str) -> Optional[dict]:
     nft_ok = False
     zoraxy = None
     sshd: Dict[str, str] = {}
+    docker: Optional[dict] = None
     unattended: Dict[str, str] = {}
     restart: dict = {"reboot": False, "packages": [], "kernel": None, "stale": []}
     for line in output.splitlines():
@@ -93,6 +95,14 @@ def parse_exposure(output: str) -> Optional[dict]:
             parts = line.split()
             if len(parts) >= 3:
                 sshd[parts[1].lower()] = parts[2].lower()
+        elif line.strip() == "@dockerok":
+            docker = {"used": [], "images": []}
+        elif line.startswith("@dused ") and docker is not None:
+            docker["used"].append(line[7:].strip())
+        elif line.startswith("@dimg ") and docker is not None:
+            parts = line[6:].rstrip("\n").split("\t")
+            if len(parts) >= 4:
+                docker["images"].append({"repository": parts[0], "tag": parts[1], "id": parts[2], "created": parts[3]})
         elif line.startswith("@unattended "):
             parts = line.split()
             if len(parts) >= 2:
@@ -130,7 +140,7 @@ def parse_exposure(output: str) -> Optional[dict]:
     return {"supported": True, "root": uid == "0", "running": running,
             "listening": {k: v for k, v in sorted(listening.items())}, "guestfw": guestfw, "zoraxy": zoraxy,
             "sshd": sshd or None, "restart": restart,
-            "unattended": unattended or None}
+            "unattended": unattended or None, "docker": docker}
 
 
 # Login settings of the SSH server that let someone in without a key. PermitRootLogin only counts as
@@ -183,6 +193,36 @@ def auto_updates(exposure: Optional[dict]) -> Optional[dict]:
     enabled = u.get("periodic", "").strip() not in ("", "0")
     return {"installed": u.get("installed") is not None and "missing" not in u, "enabled": enabled and "missing" not in u,
             "vigilance": u.get("vigilance") == "yes"}
+
+
+IMAGE_OLD_DAYS = 180
+
+
+def docker_images(exposure: Optional[dict], now: Optional[datetime] = None) -> Optional[dict]:
+    """Docker images of a host: age, whether a running container uses them, unpinned tags. None when the host
+    has no readable Docker (or was scanned without root)."""
+    d = (exposure or {}).get("docker")
+    if not d or not exposure.get("root"):
+        return None
+    now = now or datetime.utcnow()
+    used = set(d.get("used") or [])
+    rows = []
+    for img in d.get("images") or []:
+        repo, tag, iid = img.get("repository", ""), img.get("tag", ""), img.get("id", "")
+        dangling = repo == "<none>"
+        ref = f"{repo}:{tag}"
+        in_use = bool(ref in used or (tag == "latest" and repo in used) or iid in used
+                      or any(u == iid[:12] or iid.endswith(u) or iid.removeprefix("sha256:").startswith(u) for u in used if len(u) >= 12))
+        try:
+            age = (now - datetime.strptime(img.get("created", "")[:19], "%Y-%m-%d %H:%M:%S")).days
+        except ValueError:
+            age = None
+        rows.append({"name": "(ohne Name)" if dangling else ref, "used": in_use, "age_days": age,
+                     "old": age is not None and age > IMAGE_OLD_DAYS, "unpinned": tag in ("latest", "")
+                     and not dangling})
+    rows.sort(key=lambda r: (not r["used"], -(r["age_days"] or 0)))
+    return {"images": rows, "old_used": sum(1 for r in rows if r["used"] and r["old"]),
+            "unpinned_used": sum(1 for r in rows if r["used"] and r["unpinned"])}
 
 
 def sshd_listening(exposure: Optional[dict]) -> bool:
