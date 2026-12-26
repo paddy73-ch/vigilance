@@ -52,6 +52,14 @@ for d in /proc/[0-9]*; do
   grep -qE ' /(usr|lib|lib64|opt)/[^ ]*\.so[^ ]* \(deleted\)$' "$d/maps" 2>/dev/null \
     && echo "@stale ${d#/proc/} $(cat "$d/comm" 2>/dev/null)"
 done
+# automatic security updates: package installed, apt switches it on (Unattended-Upgrade "1"), file of Vigilance
+if dpkg-query -W -f='${Status}' unattended-upgrades 2>/dev/null | grep -q 'install ok installed'; then
+  echo "@unattended installed"
+else
+  echo "@unattended missing"
+fi
+echo "@unattended periodic $(apt-config dump 2>/dev/null | sed -n 's/^APT::Periodic::Unattended-Upgrade "\(.*\)";/\1/p' | tail -n 1)"
+[ -f /etc/apt/apt.conf.d/52vigilance-auto-upgrades ] && echo "@unattended vigilance yes"
 # SSH server login settings as sshd itself resolves them (needs root for the host keys); never keys or users
 SSHD=$(command -v sshd 2>/dev/null || { [ -x /usr/sbin/sshd ] && echo /usr/sbin/sshd; })
 if [ -n "$SSHD" ]; then

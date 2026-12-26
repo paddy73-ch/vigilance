@@ -3,7 +3,8 @@
 document.addEventListener("alpine:init", () => {
   const KIND_LABEL = { suggested: "Vorschläge umsetzen", pkg_upgrade: "Pakete aktualisieren", full_upgrade: "Vollständiges Upgrade", kernel_cleanup: "Kernel aufräumen",
     ssh_off: "SSH-Dienst abschalten", ssh_on: "SSH-Dienst einschalten",
-    ssh_harden: "SSH-Anmeldung absichern", ssh_unharden: "SSH-Anmeldung wiederherstellen" };
+    ssh_harden: "SSH-Anmeldung absichern", ssh_unharden: "SSH-Anmeldung wiederherstellen",
+    autoupdates_on: "Automatische Sicherheitsupdates einschalten", autoupdates_off: "Automatische Sicherheitsupdates zurücknehmen" };
   const STATUS = { queued: "Wartet", running: "Läuft", ok: "Fertig", failed: "Fehler", skipped: "Übersprungen", interrupted: "Abgebrochen" };
 
   Alpine.data("actionDialog", () => ({
@@ -68,6 +69,8 @@ document.addEventListener("alpine:init", () => {
     intro() {
       if (this.kind === "ssh_off") return "Stoppt den SSH-Server im Container und schaltet ihn beim Start ab. Vigilance braucht ihn im pct-Modus nicht; du kommst mit „pct enter <ID>“ auf dem Proxmox-Host weiter hinein. Rückgängig mit „Rückgängig“ unter Verwaltung › Aktionen oder „SSH-Dienst einschalten“ auf der Seite des Hosts.";
       if (this.kind === "ssh_harden") return "Erlaubt die SSH-Anmeldung nur noch mit Schlüssel: Passwort, Tastatur-Abfrage und leere Passwörter aus, root mit Passwort aus (root mit Schlüssel bleibt). Vigilance schreibt dafür eine eigene Datei in /etc/ssh/sshd_config.d/ und prüft sie vor dem Neuladen. Wer sich bisher mit Passwort anmeldet, braucht vorher einen Schlüssel. Rückgängig mit „Rückgängig“ unter Verwaltung › Aktionen oder „SSH-Anmeldung wiederherstellen“ auf der Seite des Hosts.";
+      if (this.kind === "autoupdates_on") return "Installiert unattended-upgrades und schaltet es ein: Paketlisten und Sicherheitsupdates täglich, nur aus den Sicherheitsquellen der Distribution. Neustarts macht der Host nicht. Rückgängig mit „Rückgängig“ unter Verwaltung › Aktionen.";
+      if (this.kind === "autoupdates_off") return "Entfernt die Datei von Vigilance aus /etc/apt/apt.conf.d/; das Paket unattended-upgrades bleibt installiert.";
       if (this.kind === "ssh_unharden") return "Entfernt die Datei von Vigilance aus /etc/ssh/sshd_config.d/; danach gelten wieder die eigenen SSH-Einstellungen des Hosts.";
       if (this.kind === "ssh_on") return "Schaltet die zuvor abgeschalteten SSH-Einheiten wieder ein und prüft, dass Port 22 lauscht.";
       if (this.kind === "kernel_cleanup") return "Entfernt die Kernel-Pakete im Container und was dadurch unbenutzt wird (purge --autoremove). Der Container läuft weiter mit dem Kernel des Proxmox-Hosts.";

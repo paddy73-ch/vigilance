@@ -36,12 +36,14 @@ from vigilance.database.models import ActionRun, DiscoveredTool, Inventory, Prox
 
 logger = logging.getLogger(__name__)
 
-KINDS = ("suggested", "full_upgrade", "pkg_upgrade", "kernel_cleanup", "ssh_off", "ssh_on", "ssh_harden", "ssh_unharden")
+KINDS = ("suggested", "full_upgrade", "pkg_upgrade", "kernel_cleanup", "ssh_off", "ssh_on", "ssh_harden", "ssh_unharden",
+         "autoupdates_on", "autoupdates_off")
 SSH_KINDS = ("ssh_off", "ssh_on")
-HARDEN_KINDS = ("ssh_harden", "ssh_unharden")
+HARDEN_KINDS = ("ssh_harden", "ssh_unharden", "autoupdates_on", "autoupdates_off")
 # "Rückgängig": the action that undoes each kind. apt actions (suggested, full_upgrade, kernel_cleanup) have
 # none: a downgrade or reinstall is not a safe undo; the way back is the snapshot / backup in Proxmox.
-UNDO = {"ssh_off": "ssh_on", "ssh_on": "ssh_off", "ssh_harden": "ssh_unharden", "ssh_unharden": "ssh_harden"}
+UNDO = {"ssh_off": "ssh_on", "ssh_on": "ssh_off", "ssh_harden": "ssh_unharden", "ssh_unharden": "ssh_harden",
+        "autoupdates_on": "autoupdates_off", "autoupdates_off": "autoupdates_on"}
 # kinds for which a stopped container is started, updated, scanned and shut down again
 START_KINDS = ("suggested", "full_upgrade", "pkg_upgrade")
 STOPPED_NOTE = ("Container ist gestoppt: Vigilance startet ihn, spielt die Updates ein, scannt ihn und fährt ihn "
@@ -119,6 +121,27 @@ SSHD=$(command -v sshd || echo /usr/sbin/sshd)
 "$SSHD" -T 2>/dev/null | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|permitemptypasswords) ' || true
 echo "Datei von Vigilance entfernt; es gelten wieder die eigenen Einstellungen."
 """
+AUTO_UPDATES_FILE = "/etc/apt/apt.conf.d/52vigilance-auto-upgrades"
+AUTO_UPDATES_ON = f"""export DEBIAN_FRONTEND=noninteractive
+command -v apt-get >/dev/null || {{ echo "Kein apt auf diesem Host; nichts geändert"; exit 1; }}
+apt-get update -qq
+apt-get install -y -qq unattended-upgrades
+cat > {AUTO_UPDATES_FILE} <<'VIGILANCE_AU'
+// Vigilance: Sicherheitsupdates automatisch einspielen (unattended-upgrades, Standard: nur die Sicherheitsquellen)
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+VIGILANCE_AU
+apt-config dump | grep -E '^APT::Periodic::(Update-Package-Lists|Unattended-Upgrade) '
+echo "Automatische Sicherheitsupdates sind eingeschaltet."
+"""
+AUTO_UPDATES_OFF = f"""f={AUTO_UPDATES_FILE}
+[ -f "$f" ] || {{ echo "Keine Datei von Vigilance vorhanden; nichts zu tun"; exit 0; }}
+rm -f "$f"
+apt-config dump | grep -E '^APT::Periodic::Unattended-Upgrade ' || true
+echo "Datei von Vigilance entfernt; unattended-upgrades bleibt installiert, es gelten die eigenen Einstellungen des Hosts."
+"""
+HARDEN_SCRIPTS = {"ssh_harden": SSH_HARDEN, "ssh_unharden": SSH_UNHARDEN,
+                  "autoupdates_on": AUTO_UPDATES_ON, "autoupdates_off": AUTO_UPDATES_OFF}
 NODE_KINDS = ("suggested", "full_upgrade", "pkg_upgrade")
 DPKG_OPTS = "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 APT_ENV = ("export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1 "
@@ -285,7 +308,10 @@ async def plan(db: AsyncSession, inv: Inventory, kind: str, packages: Optional[S
 
     if kind in HARDEN_KINDS:
         # containers and configured VMs (Vigilance reaches VMs with its key, so key-only login keeps it in)
-        result["commands"] = [SSH_HARDEN if kind == "ssh_harden" else SSH_UNHARDEN]
+        if kind.startswith("autoupdates") and inv.type == "node":
+            result["blocked"] = "Der Proxmox-Host wird nicht automatisch aktualisiert; Updates dort nur einzeln und mit Bestätigung."
+            return result
+        result["commands"] = [HARDEN_SCRIPTS[kind]]
         return result
 
     if kind in SSH_KINDS:
@@ -479,6 +505,12 @@ async def preview(db: AsyncSession, inventories: List[Inventory], kind: str,
             return p
         if p.get("stopped"):  # nothing can run in a stopped container
             p["note"] = STOPPED_NOTE
+            return p
+        if kind.startswith("autoupdates"):
+            p["note"] = ("Installiert unattended-upgrades und schreibt " + AUTO_UPDATES_FILE + " (tägliche Paketlisten und "
+                         "Sicherheitsupdates). Eingespielt werden nur die Sicherheitsquellen der Distribution; ein "
+                         "Neustart bleibt Sache des Hosts.") if kind == "autoupdates_on" else \
+                        "Entfernt " + AUTO_UPDATES_FILE + "; das Paket bleibt installiert."
             return p
         if kind in HARDEN_KINDS:  # nothing to simulate: show what will happen
             p["note"] = ("Schreibt " + SSHD_DROPIN + " (PasswordAuthentication, KbdInteractiveAuthentication und "

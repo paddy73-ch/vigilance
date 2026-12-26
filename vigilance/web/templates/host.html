@@ -84,6 +84,21 @@
           <p class="muted" x-show="h.restart.stale.length">Diese Prozesse nutzen noch ersetzte Bibliotheken: <span x-text="h.restart.stale.join(', ')"></span>. Ein Neustart der Dienste genügt; <code>needrestart</code> zeigt, welche.</p>
         </section>
       </template>
+      <template x-if="h.auto_updates && (!h.auto_updates.enabled || h.auto_updates.vigilance)">
+        <section class="panel panel-pad stack" id="auto-updates">
+          <div class="action-bar">
+            <div class="grow">
+              <h2>Automatische Sicherheitsupdates</h2>
+              <p class="muted mt-6" x-show="!h.auto_updates.enabled">Aus: Neue Sicherheitsupdates warten, bis jemand sie einspielt (Vigilance meldet sie, startet sie aber nicht von selbst).<span x-show="!h.auto_updates.installed"> <code>unattended-upgrades</code> ist nicht installiert.</span></p>
+              <p class="muted mt-6" x-show="h.auto_updates.enabled">Eingeschaltet durch Vigilance (Datei in /etc/apt/apt.conf.d/).</p>
+            </div>
+            <button class="btn" x-show="!h.auto_updates.enabled && h.status === 'running'"
+                    @click="$dispatch('open-actions', { kind: 'autoupdates_on', hostIds: [h.id], title: h.name })">Einschalten</button>
+            <button class="btn" x-show="h.auto_updates.vigilance && h.status === 'running'"
+                    @click="$dispatch('open-actions', { kind: 'autoupdates_off', hostIds: [h.id], title: h.name })">Zurücknehmen</button>
+          </div>
+        </section>
+      </template>
       <template x-if="h.ssh_login && (h.ssh_login.issues.length || h.ssh_login.hardened)">
         <section class="panel panel-pad stack" id="ssh-login">
           <div class="action-bar">

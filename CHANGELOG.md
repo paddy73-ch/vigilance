@@ -6,6 +6,11 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Automatische Sicherheitsupdates prüfen und einschalten:** Der Scan liest pro Container und VM, ob
+  `unattended-upgrades` installiert und eingeschaltet ist. Fehlt es, zeigt die Host-Seite „Automatische
+  Sicherheitsupdates“ mit dem Knopf „Einschalten“ (mit Snapshot wie sonst, auf dem Proxmox-Host gesperrt). Vigilance
+  installiert das Paket und schreibt eine eigene Datei in `/etc/apt/apt.conf.d/`; eingespielt werden nur die
+  Sicherheitsquellen. „Rückgängig“ entfernt die Datei wieder.
 - **Wochenbericht per Gotify:** Montag 07:00 UTC (08:00 Schweizer Winterzeit) eine kurze Zusammenfassung: offene
   Befunde nach Schweregrad und wie viele davon einen Fix haben, neu und behoben in den letzten 7 Tagen und welche
   Hosts auf einen Neustart warten. Nur wenn Gotify eingeschaltet ist.
