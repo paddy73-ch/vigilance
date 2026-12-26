@@ -6,6 +6,11 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Tägliche Sicherung der Vigilance-Datenbank:** Um 03:30 UTC (04:30/05:30 Schweizer Zeit) schreibt Vigilance einen
+  Dump (`pg_dump -Fc`, bei SQLite eine Kopie) nach `/app/data/backups` und behält die letzten 14. Schlägt es
+  fehl, kommt eine Gotify-Meldung. Zurückspielen: `pg_restore -c -d vigilance <Datei>`. Die Dateien liegen auf
+  demselben Rechner wie die Datenbank; für eine echte Sicherung den Ordner zusätzlich wegkopieren.
+### Neu
 - **„Neustart nötig“ auf der Host-Seite:** Der Scan prüft jetzt, ob installierte Updates erst nach einem Neustart
   wirken: Hinweis des Paketsystems (`/var/run/reboot-required`) oder ein neuerer Kernel als der laufende (VMs und
   Proxmox-Host). Auf Containern und VMs nennt die Seite zusätzlich Prozesse, die noch ersetzte Bibliotheken

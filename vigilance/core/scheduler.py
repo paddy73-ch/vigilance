@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional, Sequence
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from vigilance.config import settings
@@ -170,6 +171,16 @@ def init_scheduler() -> AsyncIOScheduler:
     )
 
     _add_digest_job(scheduler)
+    from vigilance.core.db_backup import backup_job
+    scheduler.add_job(
+        backup_job,
+        CronTrigger(hour=3, minute=30),
+        id="db_backup",
+        name="Datenbank sichern",
+        misfire_grace_time=3600,
+        coalesce=True,
+        max_instances=1,
+    )
     scheduler.add_job(
         run_firewall_watchdog,
         IntervalTrigger(minutes=1),
