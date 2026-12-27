@@ -60,6 +60,12 @@ else
 fi
 echo "@unattended periodic $(apt-config dump 2>/dev/null | sed -n 's/^APT::Periodic::Unattended-Upgrade "\(.*\)";/\1/p' | tail -n 1)"
 [ -f /etc/apt/apt.conf.d/52vigilance-auto-upgrades ] && echo "@unattended vigilance yes"
+# Docker: images on the host and which of them a running container uses (read-only; needs access to the socket)
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  echo "@dockerok"
+  docker ps --no-trunc --format '{{.Image}}' 2>/dev/null | sort -u | sed 's/^/@dused /'
+  docker image ls --no-trunc --format '@dimg {{.Repository}}	{{.Tag}}	{{.ID}}	{{.CreatedAt}}' 2>/dev/null
+fi
 # SSH server login settings as sshd itself resolves them (needs root for the host keys); never keys or users
 SSHD=$(command -v sshd 2>/dev/null || { [ -x /usr/sbin/sshd ] && echo /usr/sbin/sshd; })
 if [ -n "$SSHD" ]; then

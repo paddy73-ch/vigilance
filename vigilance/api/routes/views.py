@@ -650,6 +650,19 @@ async def pve_cves_section(db: AsyncSession, inv) -> Optional[dict]:
     return state if state and state.get("version") else None
 
 
+def docker_section(inv) -> Optional[dict]:
+    """Docker images on a container or VM (age and use, no CVEs)."""
+    if not inv or inv.type not in ("lxc", "qemu"):
+        return None
+    from vigilance.discovery.exposure import docker_images
+    try:
+        ex = (json.loads(inv.removal_check or "{}") or {}).get("exposure") or {}
+    except ValueError:
+        ex = {}
+    res = docker_images(ex)
+    return res if res and res["images"] else None
+
+
 def restart_section(inv) -> Optional[dict]:
     """Does the host need a reboot or a restart of services for its updates to take effect?"""
     if not inv:
@@ -760,6 +773,7 @@ async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
         "ssh_login": ssh_login_section(inv),
         "auto_updates": auto_updates_section(inv),
         "restart": restart_section(inv),
+        "docker": docker_section(inv),
         "pve_cves": await pve_cves_section(db, inv),
         "build_tools": await build_section(db, inv),
         "foreign_sources": foreign_sources(inv.upgrade_check if inv else None, installed_versions),
