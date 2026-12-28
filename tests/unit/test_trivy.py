@@ -52,6 +52,11 @@ def test_parse_output_with_error_and_missing_answer():
     assert res["b:2"]["error"] and res["c:3"]["error"]
 
 
+def test_host_allowlist():
+    assert tv.host_allowed("docker-all", "") and tv.host_allowed("x", " ")
+    assert tv.host_allowed("Docker-All", "ha, docker-all") and not tv.host_allowed("ha2", "ha, docker-all")
+
+
 def test_needs_scan_after_a_day_or_changed_images():
     prev = {"refs": ["a"], "checked_at": (NOW - timedelta(hours=3)).isoformat() + "Z"}
     assert not tv.needs_scan(prev, ["a"], NOW)

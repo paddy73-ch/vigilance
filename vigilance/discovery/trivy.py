@@ -91,6 +91,12 @@ def summarize(report: dict) -> dict:
             "os": ((report.get("Metadata") or {}).get("OS") or {}).get("Family")}
 
 
+def host_allowed(name: str, allowed: str) -> bool:
+    """``VIGILANCE_TRIVY_HOSTS``: empty allows every host, otherwise only the listed names (case-insensitive)."""
+    names = {n.strip().lower() for n in (allowed or "").split(",") if n.strip()}
+    return not names or (name or "").strip().lower() in names
+
+
 def needs_scan(prev: Optional[dict], refs: List[str], now: datetime) -> bool:
     if not refs:
         return False
@@ -142,7 +148,7 @@ async def refresh(db, now: Optional[datetime] = None) -> dict:
             ex = (json.loads(inv.removal_check or "{}") or {}).get("exposure") or {}
         except ValueError:
             continue
-        refs = scan_refs(ex)
+        refs = scan_refs(ex) if host_allowed(inv.name, settings.trivy_hosts) else []
         prev = state.get(str(inv.id))
         if not needs_scan(prev, refs, now):
             if not refs:

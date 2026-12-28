@@ -6,6 +6,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Trivy zuerst auf einzelnen Hosts probieren:** `VIGILANCE_TRIVY_HOSTS=name1,name2` beschränkt die Trivy-Prüfung
+  auf die genannten Hosts (Namen wie in Vigilance). Leer heisst alle Docker-Hosts.
+### Neu
 - **Trivy-Spalte zeigt „davon mit Fix“:** Neben der Zahl kritischer und hoher Lücken eines Images steht, wie viele
   davon schon eine behobene Version haben (Image aktualisieren genügt).
 - **Lücken in Docker-Images mit Trivy (abgeschaltet, mit `VIGILANCE_TRIVY_ENABLED=true` einschalten):** Nach einem

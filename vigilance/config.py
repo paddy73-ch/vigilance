@@ -142,6 +142,8 @@ class Settings(BaseSettings):
 
     # Scan the running Docker images of the hosts with Trivy (starts the Trivy image on each Docker host)
     trivy_enabled: bool = False
+    # Only these hosts (names, comma separated, as shown in Vigilance); empty = every Docker host
+    trivy_hosts: str = ""
 
     # Gotify
     gotify_url: str = ""
