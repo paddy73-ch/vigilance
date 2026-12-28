@@ -13,7 +13,23 @@ router = APIRouter()
 template_dir = Path(__file__).parent / "templates"
 templates = Jinja2Templates(directory=str(template_dir))
 # Cache busting for /static: changes with every release
-templates.env.globals["asset_version"] = _app_version
+def _asset_version() -> str:
+    """Release plus a short hash of the static files, so a deploy of changed JS/CSS reaches browsers even when the
+    version number stays the same (the files are served with a long cache time)."""
+    import hashlib
+    static = Path(__file__).parent / "static"
+    h = hashlib.sha1()
+    try:
+        for f in sorted(static.rglob("*")):
+            if f.is_file() and not f.name.startswith("."):
+                st = f.stat()
+                h.update(f"{f.relative_to(static)}:{st.st_size}".encode())
+    except OSError:
+        pass
+    return f"{_app_version}-{h.hexdigest()[:8]}"
+
+
+templates.env.globals["asset_version"] = _asset_version()
 templates.env.globals["app_version"] = _app_version
 
 
