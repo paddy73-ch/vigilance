@@ -656,11 +656,14 @@ def docker_section(inv) -> Optional[dict]:
         return None
     from vigilance.discovery.exposure import docker_images
     try:
-        ex = (json.loads(inv.removal_check or "{}") or {}).get("exposure") or {}
+        check = json.loads(inv.removal_check or "{}") or {}
     except ValueError:
-        ex = {}
-    res = docker_images(ex)
-    return res if res and res["images"] else None
+        check = {}
+    res = docker_images(check.get("exposure") or {})
+    if not res or not res["images"]:
+        return None
+    from vigilance.discovery.exposure import attach_trivy
+    return attach_trivy(res, check.get("trivy"))
 
 
 def restart_section(inv) -> Optional[dict]:

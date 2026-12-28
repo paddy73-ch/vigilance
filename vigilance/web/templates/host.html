@@ -95,16 +95,22 @@
       <template x-if="h.docker">
         <section class="panel panel-pad stack" id="docker-images">
           <h2>Docker-Images</h2>
-          <p class="muted mt-6">Vigilance prüft Docker-Images nicht auf Sicherheitslücken, zeigt aber Alter und Nutzung.
+          <p class="muted mt-6"><span x-show="!h.docker.trivy">Zeigt Alter und Nutzung. Auf Sicherheitslücken prüft Vigilance die Images nur mit Trivy (in <code>config.yaml</code> unter <code>discovery.trivy</code> einschalten).</span>
+            <span x-show="h.docker.trivy">Lücken in den Images laut Trivy, Stand <span x-text="new Date(h.docker.trivy.scanned_at * 1000).toLocaleString('de-CH')"></span>: <strong x-text="h.docker.trivy.critical"></strong> kritisch, <strong x-text="h.docker.trivy.high"></strong> hoch in laufenden Images.
+            <span x-show="h.docker.trivy.errors"><strong x-text="h.docker.trivy.errors"></strong> Images konnten nicht geprüft werden.</span></span>
             <span x-show="h.docker.old_used"><strong x-text="h.docker.old_used"></strong> laufende Images sind älter als 180 Tage.</span>
             <span x-show="h.docker.unpinned_used"><strong x-text="h.docker.unpinned_used"></strong> laufende Images nutzen „latest“ (kein fester Stand).</span></p>
           <table class="table">
-            <thead><tr><th>Image</th><th>Alter</th><th>Status</th></tr></thead>
+            <thead><tr><th>Image</th><th>Alter</th><th>Status</th><th x-show="h.docker.trivy">Lücken (Trivy)</th></tr></thead>
             <tbody>
               <template x-for="i in h.docker.images" :key="i.name + i.age_days">
                 <tr><td x-text="i.name"></td>
                   <td x-text="i.age_days === null ? '–' : i.age_days + ' Tage'"></td>
-                  <td><span x-text="i.used ? 'läuft' : 'ungenutzt'"></span><span x-show="i.old"> · alt</span><span x-show="i.unpinned"> · latest</span></td></tr>
+                  <td><span x-text="i.used ? 'läuft' : 'ungenutzt'"></span><span x-show="i.old"> · alt</span><span x-show="i.unpinned"> · latest</span></td>
+                  <td x-show="h.docker.trivy"><template x-if="i.trivy && i.trivy.error"><span class="muted" x-text="i.trivy.error"></span></template>
+                    <template x-if="i.trivy && !i.trivy.error"><span><span x-text="i.trivy.counts.CRITICAL"></span> krit. · <span x-text="i.trivy.counts.HIGH"></span> hoch · <span x-text="i.trivy.fixable"></span> von <span x-text="i.trivy.total"></span> mit Fix
+                      <span class="muted" x-show="i.trivy.top.length" x-text="'(' + i.trivy.top.slice(0, 2).map(t => t.id).join(', ') + ')'"></span></span></template>
+                    <span class="muted" x-show="!i.trivy">–</span></td></tr>
               </template>
             </tbody>
           </table>

@@ -46,6 +46,9 @@ geprüften Daten“.
 | Proxmox VE selbst (Version von `pve-manager`) | NVD, nach CPE `proxmox:virtual_environment` | mittel: NVD kennt nicht jede Proxmox-Meldung; erscheint nur auf der Host-Seite des Proxmox-Hosts, nicht in den Befunden |
 | Übrige Proxmox-Pakete (`proxmox-*`, `libpve-*`), der Proxmox-Kernel, `docker-ce` und weitere Herstellerpakete | keine | **nicht geprüft**; das Host-Detail listet sie unter „Pakete aus fremden Paketquellen“ |
 
+Inhalte von Docker-Images (Bibliotheken im Image) prüft Vigilance nur mit eingeschaltetem Trivy
+(`discovery.trivy`), nur für Images laufender Container, und die Funde zählen nicht in die Übersicht.
+
 `docker-ce` ist bewusst keinem Go-Modul zugeordnet: Unter `github.com/docker/docker` haben die Meldungen
 keine Fix-Version (jede Version gälte als betroffen), und die Versionen von Docker 29 lassen sich nicht
 verlässlich auf `github.com/moby/moby/v2` abbilden.

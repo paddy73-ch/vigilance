@@ -37,6 +37,12 @@ discovery:
     strict_host_key_checking: true
   docker:
     enabled: true
+  # Lücken in den Docker-Images (laufende Container) mit Trivy prüfen. Aus, weil es auf jedem Docker-Host ein
+  # Trivy-Image und dessen Datenbank herunterlädt (Internet nötig), root und den Docker-Socket braucht und den
+  # Scan verlängert. Ergebnis pro Host höchstens einmal am Tag neu.
+  trivy:
+    enabled: false
+    image: "ghcr.io/aquasecurity/trivy:0.65.0"
   packages:
     enabled: true
     managers: ["dpkg", "apk", "rpm"]

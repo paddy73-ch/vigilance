@@ -448,6 +448,14 @@ class DiscoveryOrchestrator:
                         check["exposure"] = await check_exposure(host, port, user, key_path, known_hosts)
                     except Exception as exc:
                         logger.warning("Exposure check on %s failed: %s", host, exc)
+                    docker_used = ((check.get("exposure") or {}).get("docker") or {}).get("used")
+                    if docker_used and settings.discovery.trivy_enabled and (check.get("exposure") or {}).get("root"):
+                        try:  # known vulnerabilities inside the running Docker images (Trivy on the host)
+                            from vigilance.discovery.trivy import scan_images
+                            check["trivy"] = await scan_images(host, port, user, key_path, known_hosts, docker_used,
+                                                               settings.discovery.trivy_image)
+                        except Exception as exc:
+                            logger.warning("Trivy scan on %s failed: %s", host, exc)
                     if (check.get("exposure") or {}).get("listening"):
                         try:  # what already protects the listening ports (Proxmox firewall, read-only)
                             check["firewall"] = await read_firewall(node_name, inv_type, vmid)

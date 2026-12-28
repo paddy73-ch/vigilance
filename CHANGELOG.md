@@ -6,6 +6,11 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Docker-Images auf Sicherheitslücken prüfen (Trivy, standardmässig aus):** Mit `discovery.trivy.enabled: true`
+  prüft Vigilance die Images laufender Container auf jedem Docker-Host mit Trivy (als Container per `docker run`
+  mit dem Docker-Socket, Datenbank im Volume `vigilance-trivy-cache`). Die Host-Seite zeigt pro Image kritische
+  und hohe Funde und wie viele einen Fix haben. Braucht root und Internet auf dem Host; das Ergebnis wird pro
+  Host höchstens einmal am Tag neu geholt. Die Funde erscheinen nicht in den Zahlen der Übersicht.
 - **Docker-Images auf der Host-Seite:** Hat ein Container oder eine VM Docker, liest der Scan die Images (nur
   lesen) und zeigt sie unter „Docker-Images“: Alter, ob ein laufender Container sie nutzt, und ob sie „latest“
   nutzen. Laufende Images über 180 Tage und ungepinnte stehen als Zähler im Kopf. Auf Sicherheitslücken werden die

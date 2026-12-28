@@ -225,6 +225,27 @@ def docker_images(exposure: Optional[dict], now: Optional[datetime] = None) -> O
             "unpinned_used": sum(1 for r in rows if r["used"] and r["unpinned"])}
 
 
+def attach_trivy(rows: dict, trivy: Optional[dict]) -> dict:
+    """Add the Trivy summary (``discovery.trivy``) to the image rows it belongs to; totals under ``trivy``."""
+    if not trivy or not trivy.get("images"):
+        return rows
+    by_ref = trivy["images"]
+    crit = high = errors = 0
+    for r in rows["images"]:
+        name = r["name"]
+        rep = by_ref.get(name) or (by_ref.get(name[:-7]) if name.endswith(":latest") else None)
+        if rep is None:
+            continue
+        r["trivy"] = rep
+        if rep.get("error"):
+            errors += 1
+        else:
+            crit += rep["counts"].get("CRITICAL", 0)
+            high += rep["counts"].get("HIGH", 0)
+    rows["trivy"] = {"scanned_at": trivy.get("scanned_at"), "critical": crit, "high": high, "errors": errors}
+    return rows
+
+
 def sshd_listening(exposure: Optional[dict]) -> bool:
     """Does an SSH server listen on a non-loopback address (sshd process, or anything on port 22)?"""
     for lst in ((exposure or {}).get("listening") or {}).values():
