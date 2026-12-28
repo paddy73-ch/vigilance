@@ -10,6 +10,7 @@ notifications or counts: the result is stored in ``trivy.state`` and shown on th
 
 import asyncio
 import json
+import time
 import logging
 import re
 import shlex
@@ -124,11 +125,41 @@ def match_image(results: Optional[Dict[str, dict]], name: str, repo: str, tag: s
     return None
 
 
-def _run(target: dict, script: str):
+def _run(target: dict, script: str, timeout: int = HOST_TIMEOUT):
     from vigilance.discovery.ssh import get_ssh_pool
     client = get_ssh_pool().get_client(target["host"], target["port"], target["user"], target["key_path"],
                                        target["known_hosts"], HOST_TIMEOUT)
-    return client.run_command(f"sh -s <<'VIGILANCE_EOF'\n{script}\nVIGILANCE_EOF", timeout=HOST_TIMEOUT)
+    return client.run_command(f"sh -s <<'VIGILANCE_EOF'\n{script}\nVIGILANCE_EOF", timeout=timeout)
+
+
+async def _scan_host(target: dict, name: str, refs: List[str]) -> Dict[str, dict]:
+    """One SSH call per image, so the scan progress can name the image that is being checked."""
+    from vigilance.core import progress
+    images: Dict[str, dict] = {}
+    deadline = time.monotonic() + HOST_TIMEOUT
+    for i, ref in enumerate(refs, 1):
+        progress.set_detail("trivy", f"{name}: Image {i} von {len(refs)} ({ref})")
+        t_img = time.monotonic()
+        left = int(deadline - time.monotonic())
+        if left <= 0:
+            images[ref] = {"counts": {}, "top": [], "error": "Zeitbudget für diesen Host aufgebraucht"}
+            continue
+        res = await asyncio.to_thread(_run, target, build_script([ref]), left)
+        got = parse_output(res.stdout or "")
+        if not got:
+            if i == 1 and "@nodocker" in (res.stdout or ""):
+                raise RuntimeError("Docker nicht erreichbar")
+            got = {ref: {"counts": {}, "top": [], "error": ((res.stderr or "keine Ausgabe")[:100])}}
+        images.update(got)
+        for r, v in got.items():
+            c = v.get("counts") or {}
+            logger.info("Trivy %s: %s -> %s (%.1f s)", name, r,
+                        v["error"] if v.get("error") else f"{c.get('CRITICAL', 0)} kritisch, {c.get('HIGH', 0)} hoch",
+                        time.monotonic() - t_img)
+    progress.set_detail("trivy", None)
+    if not images:
+        raise RuntimeError("keine Ausgabe")
+    return images
 
 
 async def refresh(db, now: Optional[datetime] = None, force: bool = False) -> dict:
@@ -161,13 +192,16 @@ async def refresh(db, now: Optional[datetime] = None, force: bool = False) -> di
         if not refs or not (force or needs_scan(prev, refs, now)):
             if not refs:
                 state.pop(str(inv.id), None)
+            elif prev:
+                logger.info("Trivy %s: übersprungen, zuletzt geprüft %s (höchstens einmal in 24 h, Image-Menge unverändert)",
+                            inv.name, prev.get("checked_at"))
             continue
+        logger.info("Trivy %s: %d Images werden geprüft%s", inv.name, len(refs), " (manueller Scan)" if force else "")
         try:
-            res = await asyncio.to_thread(_run, await _ssh_target(db, inv), build_script(refs))
-            images = parse_output(res.stdout or "")
-            if not images:
-                raise RuntimeError((res.stderr or "keine Ausgabe")[:150])
+            images = await _scan_host(await _ssh_target(db, inv), inv.name, refs)
             state[str(inv.id)] = {"refs": refs, "checked_at": now.isoformat() + "Z", "images": images}
+            logger.info("Trivy %s: fertig, %d Images, %d ohne Ergebnis", inv.name, len(images),
+                        sum(1 for v in images.values() if v.get("error")))
         except Exception as exc:
             logger.warning("Trivy on %s failed: %s", inv.name, exc)
             state[str(inv.id)] = {"refs": refs, "checked_at": now.isoformat() + "Z", "images": {},

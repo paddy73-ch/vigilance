@@ -64,6 +64,13 @@ def begin(key: str, detail: Optional[str] = None) -> None:
                          "started_at": datetime.utcnow().isoformat() + "Z", "seconds": None})
 
 
+def set_detail(key: str, detail: Optional[str]) -> None:
+    """Update the text of a running step (e.g. which Docker image Trivy is checking)."""
+    for s in _state.steps:
+        if s["key"] == key and s["seconds"] is None:
+            s["detail"] = detail
+
+
 def end(key: str, detail: Optional[str] = None, failed: bool = False) -> None:
     t0 = _state._t0.pop(key, None)
     for s in _state.steps:
