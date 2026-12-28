@@ -5,6 +5,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Neu
+- **Seite „Docker“:** Alle Docker-Images aller Hosts in einer Liste mit Alter, Nutzung und dem Trivy-Ergebnis
+  (kritisch, hoch, davon mit Fix), sortiert nach den schwersten Lücken. Filter für Host, laufende Images und Images mit Lücken.
 ### Geändert
 - **„Jetzt scannen“ prüft auch mit Trivy neu:** Ein manueller Scan überspringt die 24-Stunden-Regel von Trivy nicht mehr.
   Der geplante Scan prüft weiterhin höchstens einmal am Tag.
