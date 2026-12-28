@@ -100,7 +100,7 @@
           <p class="muted mt-6">Alter und Nutzung der Images.
             <span x-show="h.docker.old_used"><strong x-text="h.docker.old_used"></strong> laufende Images sind älter als 180 Tage.</span>
             <span x-show="h.docker.unpinned_used"><strong x-text="h.docker.unpinned_used"></strong> laufende Images nutzen „latest“ (kein fester Stand).</span></p>
-          <table class="table">
+          <table class="rows">
             <thead><tr><th>Image</th><th>Alter</th><th>Status</th><th x-show="h.docker.trivy">Lücken (davon mit Fix)</th></tr></thead>
             <tbody>
               <template x-for="i in h.docker.images" :key="i.name + i.age_days">

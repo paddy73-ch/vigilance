@@ -5,6 +5,10 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Behoben
+- **Tabelle auf der Seite „Docker“ und bei den Docker-Images eines Hosts:** Die Tabellen hatten keinen Stil (keine Linien,
+  keine Abstände, Spalten klebten aneinander). Sie sehen jetzt aus wie die übrigen Tabellen, mit rechtsbündigen Zahlen.
+  Die Zeit der letzten Trivy-Prüfung steht in Ortszeit statt UTC.
 ### Neu
 - **Seite „Docker“:** Alle Docker-Images aller Hosts in einer Liste mit Alter, Nutzung und dem Trivy-Ergebnis
   (kritisch, hoch, davon mit Fix), sortiert nach den schwersten Lücken. Filter für Host, laufende Images und Images mit Lücken.
