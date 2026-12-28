@@ -8,6 +8,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ### Geändert
 - **„Jetzt scannen“ prüft auch mit Trivy neu:** Ein manueller Scan überspringt die 24-Stunden-Regel von Trivy nicht mehr.
   Der geplante Scan prüft weiterhin höchstens einmal am Tag.
+### Behoben
+- **Trivy: grosse Images (Home Assistant, ESPHome) blieben ohne Ergebnis:** Der vollständige JSON-Bericht war zu gross
+  und wurde abgeschnitten. Trivy liefert jetzt per Vorlage nur noch die nötigen Felder.
 ### Neu
 - **Trivy zuerst auf einzelnen Hosts probieren:** `VIGILANCE_TRIVY_HOSTS=name1,name2` beschränkt die Trivy-Prüfung
   auf die genannten Hosts (Namen wie in Vigilance). Leer heisst alle Docker-Hosts.

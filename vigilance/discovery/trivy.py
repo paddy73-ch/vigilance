@@ -42,6 +42,14 @@ def scan_refs(exposure: Optional[dict]) -> List[str]:
     return sorted({r for r in d.get("used") or [] if _REF_RE.match(r or "")})
 
 
+# Compact JSON built by Trivy itself (Go template): only what summarize() needs. The full report of big images
+# (Home Assistant, ESPHome) is many MB and was cut off by OUTPUT_CAP, which made it unreadable.
+_TPL = ('{"Results":[{{range $i,$r := .}}{{if $i}},{{end}}{"Vulnerabilities":[{{range $j,$v := $r.Vulnerabilities}}'
+        '{{if $j}},{{end}}{"VulnerabilityID":{{printf "%q" $v.VulnerabilityID}},"PkgName":{{printf "%q" $v.PkgName}},'
+        '"InstalledVersion":{{printf "%q" $v.InstalledVersion}},"FixedVersion":{{printf "%q" $v.FixedVersion}},'
+        '"Severity":{{printf "%q" $v.Severity}}}{{end}}]}{{end}}]}')
+
+
 def build_script(refs: List[str]) -> str:
     imgs = " ".join(shlex.quote(r) for r in refs)
     return f"""docker info >/dev/null 2>&1 || {{ echo "@nodocker"; exit 0; }}
@@ -49,7 +57,7 @@ for img in {imgs}; do
   echo "@image $img"
   docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v {CACHE_VOLUME}:/root/.cache/trivy \\
     {TRIVY_IMAGE} image --quiet --skip-version-check --scanners vuln --severity {",".join(SEVERITIES)} \\
-    --format json "$img" 2>/dev/null | tr -d '\\n' | head -c {OUTPUT_CAP}
+    --format template --template '{_TPL}' "$img" 2>/dev/null | tr -d '\\n' | head -c {OUTPUT_CAP}
   echo
 done
 """

@@ -106,3 +106,8 @@ async def test_refresh_disabled_and_enabled(db_session, monkeypatch):
 def test_refresh_force_ignores_the_24h_rule():
     import inspect
     assert "force" in inspect.signature(tv.refresh).parameters
+
+def test_script_asks_trivy_for_compact_output():
+    s = tv.build_script(["nginx:1.27"])
+    assert "--format template --template '" in s and "--format json" not in s
+    assert s.count("'") % 2 == 0 and "VulnerabilityID" in s and "FixedVersion" in s
