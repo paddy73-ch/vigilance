@@ -5,6 +5,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Behoben
+- **Trivy: grosse Images (Home Assistant, ESPHome) blieben ohne Ergebnis:** Der vollständige JSON-Bericht war zu gross
+  und wurde abgeschnitten. Trivy liefert jetzt per Vorlage nur noch die nötigen Felder.
 ### Neu
 - **Trivy zuerst auf einzelnen Hosts probieren:** `VIGILANCE_TRIVY_HOSTS=name1,name2` beschränkt die Trivy-Prüfung
   auf die genannten Hosts (Namen wie in Vigilance). Leer heisst alle Docker-Hosts.
