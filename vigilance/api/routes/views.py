@@ -680,6 +680,30 @@ def docker_section(inv, trivy: Optional[dict] = None) -> Optional[dict]:
     return res
 
 
+@router.get("/docker-images")
+async def docker_images_overview(db: AsyncSession = Depends(get_db),
+                                 _: Optional[User] = Depends(get_current_user_optional)):
+    """All Docker images of all hosts with the Trivy result (page /docker)."""
+    from vigilance.discovery.trivy import STATE_KEY
+    raw = await crud.get_setting(db, STATE_KEY)
+    try:
+        state = json.loads(raw) if raw else {}
+    except ValueError:
+        state = {}
+    invs = (await db.execute(select(Inventory).where(Inventory.type.in_(["lxc", "qemu"]),
+                                                     Inventory.status == "running"))).scalars().all()
+    rows, checked = [], []
+    for inv in sorted(invs, key=lambda i: (i.name or "").lower()):
+        sec = docker_section(inv, state.get(str(inv.id)))
+        if not sec:
+            continue
+        if sec.get("trivy") and sec["trivy"].get("checked_at"):
+            checked.append({"host": inv.name, "checked_at": sec["trivy"]["checked_at"], "error": sec["trivy"].get("error")})
+        for img in sec["images"]:
+            rows.append({**img, "host_id": inv.id, "host": inv.name})
+    return {"images": rows, "checked": checked, "trivy_enabled": bool(state)}
+
+
 def restart_section(inv) -> Optional[dict]:
     """Does the host need a reboot or a restart of services for its updates to take effect?"""
     if not inv:

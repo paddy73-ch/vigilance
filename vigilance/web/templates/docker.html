@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block page_script %}<script defer src="/static/js/pages/docker.js?v={{ asset_version }}"></script>{% endblock %}
+{% block content %}
+<div x-data="dockerPage" x-cloak>
+  <div class="page-head">
+    <div><h1>Docker</h1><p class="muted" x-text="summary()"></p></div>
+  </div>
+
+  <section class="panel">
+    <div class="filters">
+      <select class="input input-sm" aria-label="Host" x-model="host">
+        <option value="">Alle Hosts</option>
+        <template x-for="h in hosts()" :key="h"><option :value="h" x-text="h"></option></template>
+      </select>
+      <label><input type="checkbox" x-model="onlyRunning"> nur laufende Images</label>
+      <label><input type="checkbox" x-model="onlyFindings"> nur mit Lücken</label>
+    </div>
+    <p class="muted" x-show="checkedText()">Trivy geprüft: <span x-text="checkedText()"></span>. Gezählt werden nur kritisch und hoch. Sie zählen nicht bei den Befunden.</p>
+    <p class="muted" x-show="data && !data.trivy_enabled">Trivy ist nicht eingeschaltet oder hat noch nichts geprüft (<code>VIGILANCE_TRIVY_ENABLED</code>, optional <code>VIGILANCE_TRIVY_HOSTS</code>). Alter und Nutzung der Images siehst du trotzdem.</p>
+
+    <template x-if="data && !data.images.length">
+      <div class="empty"><h3>Keine Docker-Images</h3><p>Vigilance liest Docker auf Containern und VMs, wenn der Scan Root-Rechte hat.</p></div>
+    </template>
+
+    <table class="table" x-show="rows().length">
+      <thead><tr><th>Host</th><th>Image</th><th>Alter</th><th>Status</th><th class="num">Kritisch</th><th class="num">Hoch</th><th class="num">Mit Fix</th></tr></thead>
+      <template x-for="i in rows()" :key="i.key">
+        <tbody>
+          <tr>
+            <td><a :href="'/hosts/' + i.host_id + '#docker-images'" x-text="i.host"></a></td>
+            <td x-text="i.name"></td>
+            <td x-text="i.age_days === null ? '–' : i.age_days + ' Tage'"></td>
+            <td><span x-text="i.used ? 'läuft' : 'ungenutzt'"></span><span x-show="i.old"> · alt</span><span x-show="i.unpinned"> · latest</span></td>
+            <template x-if="i.trivy && i.trivy.error"><td colspan="3" class="faint" x-text="i.trivy.error"></td></template>
+            <template x-if="i.trivy && !i.trivy.error">
+              <td class="num" x-text="crit(i)"></td></template>
+            <template x-if="i.trivy && !i.trivy.error"><td class="num" x-text="high(i)"></td></template>
+            <template x-if="i.trivy && !i.trivy.error"><td class="num" x-text="fix(i)"></td></template>
+            <template x-if="!i.trivy"><td colspan="3" class="faint" x-text="i.used ? 'nicht geprüft' : ''"></td></template>
+          </tr>
+          <tr x-show="i.trivy && !i.trivy.error && i.trivy.top && i.trivy.top.length">
+            <td></td>
+            <td colspan="6"><details><summary class="faint">Schwerste Funde (<span x-text="i.trivy.top.length"></span> von <span x-text="crit(i) + high(i)"></span>)</summary>
+              <ul class="muted"><template x-for="v in i.trivy.top" :key="v.id + v.package"><li><span x-text="v.severity + ' · ' + v.id + ' · ' + v.package + ' ' + v.installed"></span><span x-text="v.fixed ? ' → ' + v.fixed : ' (kein Fix)'"></span></li></template></ul></details></td>
+          </tr>
+        </tbody>
+      </template>
+    </table>
+  </section>
+</div>
+{% endblock %}

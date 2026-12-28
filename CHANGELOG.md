@@ -5,6 +5,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Neu
+- **Seite „Docker“:** Alle Docker-Images aller Hosts in einer Liste mit Alter, Nutzung und dem Trivy-Ergebnis
+  (kritisch, hoch, davon mit Fix), sortiert nach den schwersten Lücken. Filter für Host, laufende Images und Images mit Lücken.
 ### Geändert
 - **Trivy zeigt den Fortschritt pro Image:** Im Scan-Fortschritt steht jetzt, welches Image gerade geprüft wird
   („docker-all: Image 3 von 13“). Trivy läuft dafür pro Image in einem eigenen Aufruf; fehlt bei einem Image das Ergebnis,
