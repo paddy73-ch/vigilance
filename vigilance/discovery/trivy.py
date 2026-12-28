@@ -139,6 +139,7 @@ async def _scan_host(target: dict, name: str, refs: List[str]) -> Dict[str, dict
     deadline = time.monotonic() + HOST_TIMEOUT
     for i, ref in enumerate(refs, 1):
         progress.set_detail("trivy", f"{name}: Image {i} von {len(refs)} ({ref})")
+        t_img = time.monotonic()
         left = int(deadline - time.monotonic())
         if left <= 0:
             images[ref] = {"counts": {}, "top": [], "error": "Zeitbudget für diesen Host aufgebraucht"}
@@ -150,6 +151,11 @@ async def _scan_host(target: dict, name: str, refs: List[str]) -> Dict[str, dict
                 raise RuntimeError("Docker nicht erreichbar")
             got = {ref: {"counts": {}, "top": [], "error": ((res.stderr or "keine Ausgabe")[:100])}}
         images.update(got)
+        for r, v in got.items():
+            c = v.get("counts") or {}
+            logger.info("Trivy %s: %s -> %s (%.1f s)", name, r,
+                        v["error"] if v.get("error") else f"{c.get('CRITICAL', 0)} kritisch, {c.get('HIGH', 0)} hoch",
+                        time.monotonic() - t_img)
     progress.set_detail("trivy", None)
     if not images:
         raise RuntimeError("keine Ausgabe")
@@ -186,10 +192,16 @@ async def refresh(db, now: Optional[datetime] = None, force: bool = False) -> di
         if not refs or not (force or needs_scan(prev, refs, now)):
             if not refs:
                 state.pop(str(inv.id), None)
+            elif prev:
+                logger.info("Trivy %s: übersprungen, zuletzt geprüft %s (höchstens einmal in 24 h, Image-Menge unverändert)",
+                            inv.name, prev.get("checked_at"))
             continue
+        logger.info("Trivy %s: %d Images werden geprüft%s", inv.name, len(refs), " (manueller Scan)" if force else "")
         try:
             images = await _scan_host(await _ssh_target(db, inv), inv.name, refs)
             state[str(inv.id)] = {"refs": refs, "checked_at": now.isoformat() + "Z", "images": images}
+            logger.info("Trivy %s: fertig, %d Images, %d ohne Ergebnis", inv.name, len(images),
+                        sum(1 for v in images.values() if v.get("error")))
         except Exception as exc:
             logger.warning("Trivy on %s failed: %s", inv.name, exc)
             state[str(inv.id)] = {"refs": refs, "checked_at": now.isoformat() + "Z", "images": {},

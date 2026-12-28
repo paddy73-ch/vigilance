@@ -9,6 +9,8 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 - **Trivy zeigt den Fortschritt pro Image:** Im Scan-Fortschritt steht jetzt, welches Image gerade geprüft wird
   („docker-all: Image 3 von 13“). Trivy läuft dafür pro Image in einem eigenen Aufruf; fehlt bei einem Image das Ergebnis,
   steht der Grund dort, und die übrigen Images bleiben unberührt.
+- **Trivy schreibt ins Log:** Pro Lauf stehen Host, Image, Dauer und Ergebnis oder Fehler im Container-Log, bei einem
+  übersprungenen Host der Grund (24-Stunden-Regel).
 ### Geändert
 - **„Jetzt scannen“ prüft auch mit Trivy neu:** Ein manueller Scan überspringt die 24-Stunden-Regel von Trivy nicht mehr.
   Der geplante Scan prüft weiterhin höchstens einmal am Tag.
