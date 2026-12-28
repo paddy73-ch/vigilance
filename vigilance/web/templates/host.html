@@ -95,7 +95,7 @@
       <template x-if="h.docker">
         <section class="panel panel-pad stack" id="docker-images">
           <h2>Docker-Images</h2>
-          <p class="muted mt-6" x-show="h.docker.trivy && !h.docker.trivy.error">Lücken laut Trivy (nur Schweregrad kritisch und hoch), Stand <span x-text="(h.docker.trivy && h.docker.trivy.checked_at || '').slice(0, 10)"></span>. Sie zählen nicht bei den Befunden.</p>
+          <p class="muted mt-6" x-show="h.docker.trivy && !h.docker.trivy.error">Lücken laut Trivy (nur Schweregrad kritisch und hoch), Geprüft am <span x-text="(h.docker.trivy && h.docker.trivy.checked_at || '').slice(0, 16).replace('T', ' ')"></span> UTC (der geplante Scan prüft höchstens einmal am Tag, „Jetzt scannen“ immer). Sie zählen nicht bei den Befunden.</p>
           <p class="muted" x-show="h.docker.trivy && h.docker.trivy.error" x-text="h.docker.trivy && h.docker.trivy.error"></p>
           <p class="muted mt-6">Alter und Nutzung der Images.
             <span x-show="h.docker.old_used"><strong x-text="h.docker.old_used"></strong> laufende Images sind älter als 180 Tage.</span>

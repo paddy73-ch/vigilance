@@ -131,8 +131,8 @@ def _run(target: dict, script: str):
     return client.run_command(f"sh -s <<'VIGILANCE_EOF'\n{script}\nVIGILANCE_EOF", timeout=HOST_TIMEOUT)
 
 
-async def refresh(db, now: Optional[datetime] = None) -> dict:
-    """Scan the running Docker images of every host that is due; returns the stored state."""
+async def refresh(db, now: Optional[datetime] = None, force: bool = False) -> dict:
+    """Scan the running Docker images of every host that is due (all allowed hosts if ``force``); returns the stored state."""
     from sqlalchemy import select
     from vigilance.config import settings
     from vigilance.database import crud
@@ -158,7 +158,7 @@ async def refresh(db, now: Optional[datetime] = None) -> dict:
             continue
         refs = scan_refs(ex) if host_allowed(inv.name, settings.trivy_hosts) else []
         prev = state.get(str(inv.id))
-        if not needs_scan(prev, refs, now):
+        if not refs or not (force or needs_scan(prev, refs, now)):
             if not refs:
                 state.pop(str(inv.id), None)
             continue

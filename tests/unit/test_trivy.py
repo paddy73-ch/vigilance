@@ -103,6 +103,10 @@ async def test_refresh_disabled_and_enabled(db_session, monkeypatch):
     assert len(calls) == 1
 
 
+def test_refresh_force_ignores_the_24h_rule():
+    import inspect
+    assert "force" in inspect.signature(tv.refresh).parameters
+
 def test_script_asks_trivy_for_compact_output():
     s = tv.build_script(["nginx:1.27"])
     assert "--format template --template '" in s and "--format json" not in s

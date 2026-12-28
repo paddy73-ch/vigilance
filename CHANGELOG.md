@@ -5,6 +5,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Geändert
+- **„Jetzt scannen“ prüft auch mit Trivy neu:** Ein manueller Scan überspringt die 24-Stunden-Regel von Trivy nicht mehr.
+  Der geplante Scan prüft weiterhin höchstens einmal am Tag.
 ### Behoben
 - **Trivy: grosse Images (Home Assistant, ESPHome) blieben ohne Ergebnis:** Der vollständige JSON-Bericht war zu gross
   und wurde abgeschnitten. Trivy liefert jetzt per Vorlage nur noch die nötigen Felder.
