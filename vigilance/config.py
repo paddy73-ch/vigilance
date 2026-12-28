@@ -140,6 +140,9 @@ class Settings(BaseSettings):
     proxmox_token_secret: str = ""
     proxmox_verify_tls: bool = True
 
+    # Scan the running Docker images of the hosts with Trivy (starts the Trivy image on each Docker host)
+    trivy_enabled: bool = False
+
     # Gotify
     gotify_url: str = ""
     gotify_token: str = ""

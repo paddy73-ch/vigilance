@@ -217,7 +217,7 @@ def docker_images(exposure: Optional[dict], now: Optional[datetime] = None) -> O
             age = (now - datetime.strptime(img.get("created", "")[:19], "%Y-%m-%d %H:%M:%S")).days
         except ValueError:
             age = None
-        rows.append({"name": "(ohne Name)" if dangling else ref, "used": in_use, "age_days": age,
+        rows.append({"name": "(ohne Name)" if dangling else ref, "repository": repo, "tag": tag, "id": iid, "used": in_use, "age_days": age,
                      "old": age is not None and age > IMAGE_OLD_DAYS, "unpinned": tag in ("latest", "")
                      and not dangling})
     rows.sort(key=lambda r: (not r["used"], -(r["age_days"] or 0)))

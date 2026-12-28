@@ -650,7 +650,16 @@ async def pve_cves_section(db: AsyncSession, inv) -> Optional[dict]:
     return state if state and state.get("version") else None
 
 
-def docker_section(inv) -> Optional[dict]:
+async def docker_trivy(db: AsyncSession, inv_id: int) -> Optional[dict]:
+    from vigilance.discovery.trivy import STATE_KEY
+    raw = await crud.get_setting(db, STATE_KEY)
+    try:
+        return (json.loads(raw) if raw else {}).get(str(inv_id))
+    except ValueError:
+        return None
+
+
+def docker_section(inv, trivy: Optional[dict] = None) -> Optional[dict]:
     """Docker images on a container or VM (age and use, no CVEs)."""
     if not inv or inv.type not in ("lxc", "qemu"):
         return None
@@ -660,7 +669,15 @@ def docker_section(inv) -> Optional[dict]:
     except ValueError:
         ex = {}
     res = docker_images(ex)
-    return res if res and res["images"] else None
+    if not res or not res["images"]:
+        return None
+    if trivy:
+        from vigilance.discovery.trivy import match_image
+        results = trivy.get("images") or {}
+        for row in res["images"]:
+            row["trivy"] = match_image(results, row["name"], row["repository"], row["tag"], row["id"])
+        res["trivy"] = {"checked_at": trivy.get("checked_at"), "error": trivy.get("error")}
+    return res
 
 
 def restart_section(inv) -> Optional[dict]:
@@ -773,7 +790,7 @@ async def get_host(inventory_id: int, db: AsyncSession = Depends(get_db),
         "ssh_login": ssh_login_section(inv),
         "auto_updates": auto_updates_section(inv),
         "restart": restart_section(inv),
-        "docker": docker_section(inv),
+        "docker": docker_section(inv, await docker_trivy(db, inv.id) if inv else None),
         "pve_cves": await pve_cves_section(db, inv),
         "build_tools": await build_section(db, inv),
         "foreign_sources": foreign_sources(inv.upgrade_check if inv else None, installed_versions),

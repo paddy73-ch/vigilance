@@ -80,6 +80,14 @@ async def run_pipeline(
                             await pve_cves.refresh(db)
                     except Exception as exc:
                         logger.warning("Proxmox VE check failed: %s", exc)
+                    try:  # vulnerabilities in running Docker images (opt-in, VIGILANCE_TRIVY_ENABLED)
+                        from vigilance.config import settings as _cfg
+                        if _cfg.trivy_enabled:
+                            from vigilance.discovery import trivy
+                            async with progress.step("trivy"):
+                                await trivy.refresh(db)
+                    except Exception as exc:
+                        logger.warning("Trivy check failed: %s", exc)
                     steps = progress.finish()
                     await crud.complete_scan_run(
                         db, run_id, "completed",
