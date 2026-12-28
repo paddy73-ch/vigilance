@@ -203,6 +203,9 @@ code, .mono { font-family: var(--mono); font-size: 0.8125rem; }
 @media (hover: hover) { .rows tr.clickable:hover td { background: var(--surface-2); } }
 .rows tr.sub td { background: var(--surface-2); font-size: 0.875rem; }
 .rows .num { text-align: right; white-space: nowrap; }
+.panel-note { padding: 10px 16px; margin: 0; }
+.rows tr.has-sub td { border-bottom: 0; }
+.rows td.trivy-top { padding-top: 0; }
 .rows .pkg { font-weight: 600; }
 .rows .ver { font-family: var(--mono); font-size: 0.8125rem; color: var(--muted); overflow-wrap: anywhere; }
 .caret { display: inline-block; width: 14px; color: var(--faint); transition: transform 0.12s; }

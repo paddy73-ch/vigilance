@@ -30,7 +30,7 @@ document.addEventListener("alpine:init", () => {
     },
     checkedText() {
       if (!this.data || !this.data.checked.length) return "";
-      return this.data.checked.map(c => c.host + ": " + (c.error || c.checked_at.slice(0, 16).replace("T", " ") + " UTC")).join(" · ");
+      return this.data.checked.map(c => c.host + ": " + (c.error || V.date(c.checked_at))).join(" · ");
     },
   }));
 });
