@@ -85,7 +85,7 @@ async def run_pipeline(
                         if _cfg.trivy_enabled:
                             from vigilance.discovery import trivy
                             async with progress.step("trivy"):
-                                await trivy.refresh(db)
+                                await trivy.refresh(db, force=scan_run_id is not None)  # "Jetzt scannen" prüft immer neu
                     except Exception as exc:
                         logger.warning("Trivy check failed: %s", exc)
                     steps = progress.finish()

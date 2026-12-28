@@ -5,6 +5,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Geändert
+- **„Jetzt scannen“ prüft auch mit Trivy neu:** Ein manueller Scan überspringt die 24-Stunden-Regel von Trivy nicht mehr.
+  Der geplante Scan prüft weiterhin höchstens einmal am Tag.
 ### Neu
 - **Trivy zuerst auf einzelnen Hosts probieren:** `VIGILANCE_TRIVY_HOSTS=name1,name2` beschränkt die Trivy-Prüfung
   auf die genannten Hosts (Namen wie in Vigilance). Leer heisst alle Docker-Hosts.
