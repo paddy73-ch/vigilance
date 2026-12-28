@@ -22,7 +22,7 @@ def test_parse_report():
 
 def test_command_quotes_image_reference():
     cmd = command("ghcr.io/aquasecurity/trivy:0.65.0", "nginx:latest")
-    assert "docker.sock" in cmd and cmd.endswith("nginx:latest")
+    assert "docker.sock" in cmd and cmd.endswith("nginx:latest") and cmd.startswith("timeout 600 docker run")
     assert "'" in command("t", "a b;rm -rf /")  # never passed through unquoted
 
 
@@ -41,3 +41,23 @@ def test_unmatched_report_and_skipped_are_not_hidden():
     out = attach_trivy(rows, t)
     assert out["trivy"]["critical"] == 1 and out["trivy"]["skipped"] == 1
     assert [r["name"] for r in out["images"]] == ["app:1", "other/img:2"] and out["images"][1]["trivy"]
+
+
+def test_transport_failure_stops_the_host(monkeypatch):
+    from vigilance.discovery import trivy
+    from vigilance.discovery.ssh import CommandResult
+    calls = []
+
+    class Client:
+        def run_command(self, cmd, timeout=None):
+            calls.append(cmd)
+            return CommandResult("h", cmd, "", "Command timed out after 615s", -1, False)
+
+    class Pool:
+        def get_client(self, *a, **k):
+            return Client()
+    monkeypatch.setattr(trivy, "get_ssh_pool", lambda: Pool())
+    out = trivy._run("h", 22, "root", "k", "kh", "t", ["a:1", "b:2", "c:3"])
+    assert len(calls) == 1  # first image timed out, the others are not tried
+    assert all("error" in v for v in out["images"].values())
+    assert "Zeitbudget" in out["images"]["b:2"]["error"]

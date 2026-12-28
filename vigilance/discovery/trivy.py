@@ -58,8 +58,10 @@ def parse_report(output: str, top: int = 5) -> Optional[dict]:
             "os": ((meta.get("OS") or {}).get("Family") or "") + " " + ((meta.get("OS") or {}).get("Name") or "")}
 
 
-def command(trivy_image: str, ref: str) -> str:
-    return ("docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v vigilance-trivy-cache:/root/.cache/ "
+def command(trivy_image: str, ref: str, seconds: int = TIMEOUT) -> str:
+    """The remote command; ``timeout`` ends the docker client (and with it the container) on the host itself,
+    so nothing keeps running there when the SSH side gives up."""
+    return (f"timeout {int(seconds)} docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v vigilance-trivy-cache:/root/.cache/ "
             f"{shlex.quote(trivy_image)} image --quiet --format json --scanners vuln --timeout 5m "
             f"{shlex.quote(ref)}")
 
@@ -73,11 +75,12 @@ def _run(host: str, port: int, user: str, key_path: str, known_hosts: str, trivy
         if left < 30:
             images[ref] = {"error": "nicht geprüft: Zeitbudget des Hosts aufgebraucht"}
             continue
-        res = client.run_command(command(trivy_image, ref), timeout=min(TIMEOUT, left))
+        secs = min(TIMEOUT, left)
+        res = client.run_command(command(trivy_image, ref, secs), timeout=secs + 15)
         if not res.success:
             err = (res.stderr or "").strip().splitlines()
             images[ref] = {"error": (err[-1] if err else "Trivy lieferte keinen Bericht")[:200]}
-            if not err:  # timeout or lost connection: do not keep the host busy with the remaining images
+            if res.exit_code == -1:  # SSH timeout or lost connection: leave the remaining images alone
                 deadline = 0
             continue
         rep = parse_report(res.stdout or "")
