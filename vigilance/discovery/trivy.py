@@ -86,7 +86,8 @@ def summarize(report: dict) -> dict:
     counts = {s: sum(1 for v in vulns if v["severity"] == s) for s in SEVERITIES}
     order = {s: i for i, s in enumerate(SEVERITIES)}
     vulns.sort(key=lambda v: (order.get(v["severity"], 9), v["fixed"] is None, v["id"] or ""))
-    return {"counts": counts, "top": vulns[:TOP], "error": None,
+    fixable = {s: sum(1 for v in vulns if v["severity"] == s and v["fixed"]) for s in SEVERITIES}
+    return {"counts": counts, "fixable": fixable, "top": vulns[:TOP], "error": None,
             "os": ((report.get("Metadata") or {}).get("OS") or {}).get("Family")}
 
 
