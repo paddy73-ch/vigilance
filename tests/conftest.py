@@ -3,6 +3,7 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import vigilance.core  # noqa: F401  (loads the package first: avoids an import cycle between core and discovery)
 from vigilance.database.base import Base
 from vigilance.database import crud
 from vigilance.config import settings

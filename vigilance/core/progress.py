@@ -29,6 +29,7 @@ LABELS = {
     "match": "Funde zuordnen",
     "router": "Router prüfen",
     "pve_cves": "Proxmox VE prüfen",
+    "trivy": "Docker-Images mit Trivy prüfen",
 }
 
 

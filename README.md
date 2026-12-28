@@ -240,6 +240,7 @@ in `.env`. Set `VIGILANCE_PUBLIC_URL` to get a link to the host in each message.
 | `VIGILANCE_OIDC_REQUIRED_GROUPS` | Required to switch OIDC on. Comma separated; one of these groups is needed (scope `groups`), `*` = everyone the client admits | – |
 | `VIGILANCE_OIDC_SCOPES` | Requested scopes | `openid profile email groups` |
 | `VIGILANCE_OIDC_NAME` | Name on the sign-in button | `Pocket ID` |
+| `VIGILANCE_TRIVY_ENABLED` | Scan the Docker images that run on a host with Trivy. Off by default: when on, Vigilance starts `ghcr.io/aquasecurity/trivy` through `docker run` on each host with running containers (read-only access to the Docker socket, vulnerability database in the volume `vigilance-trivy-cache`, downloaded on the first run), at most once per 24 h per host. Results show on the host page; they are not part of the finding lists or notifications. | `false` |
 | `VIGILANCE_GOTIFY_URL` | Gotify server URL | – |
 | `VIGILANCE_GOTIFY_TOKEN` | Gotify application token | – |
 | `VIGILANCE_GOTIFY_MIN_SEVERITY` | Lowest severity that is notified | `HIGH` |

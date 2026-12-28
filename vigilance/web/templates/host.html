@@ -95,16 +95,23 @@
       <template x-if="h.docker">
         <section class="panel panel-pad stack" id="docker-images">
           <h2>Docker-Images</h2>
-          <p class="muted mt-6">Vigilance prüft Docker-Images nicht auf Sicherheitslücken, zeigt aber Alter und Nutzung.
+          <p class="muted mt-6" x-show="h.docker.trivy && !h.docker.trivy.error">Lücken laut Trivy (nur Schweregrad kritisch und hoch), Stand <span x-text="(h.docker.trivy && h.docker.trivy.checked_at || '').slice(0, 10)"></span>. Sie zählen nicht bei den Befunden.</p>
+          <p class="muted" x-show="h.docker.trivy && h.docker.trivy.error" x-text="h.docker.trivy && h.docker.trivy.error"></p>
+          <p class="muted mt-6">Alter und Nutzung der Images.
             <span x-show="h.docker.old_used"><strong x-text="h.docker.old_used"></strong> laufende Images sind älter als 180 Tage.</span>
             <span x-show="h.docker.unpinned_used"><strong x-text="h.docker.unpinned_used"></strong> laufende Images nutzen „latest“ (kein fester Stand).</span></p>
           <table class="table">
-            <thead><tr><th>Image</th><th>Alter</th><th>Status</th></tr></thead>
+            <thead><tr><th>Image</th><th>Alter</th><th>Status</th><th x-show="h.docker.trivy">Lücken</th></tr></thead>
             <tbody>
               <template x-for="i in h.docker.images" :key="i.name + i.age_days">
                 <tr><td x-text="i.name"></td>
                   <td x-text="i.age_days === null ? '–' : i.age_days + ' Tage'"></td>
-                  <td><span x-text="i.used ? 'läuft' : 'ungenutzt'"></span><span x-show="i.old"> · alt</span><span x-show="i.unpinned"> · latest</span></td></tr>
+                  <td><span x-text="i.used ? 'läuft' : 'ungenutzt'"></span><span x-show="i.old"> · alt</span><span x-show="i.unpinned"> · latest</span></td>
+                  <td x-show="h.docker.trivy"><template x-if="i.trivy && i.trivy.error"><span class="faint" x-text="i.trivy.error"></span></template>
+                    <template x-if="i.trivy && !i.trivy.error"><span><span x-text="(i.trivy.counts.CRITICAL || 0) + ' kritisch, ' + (i.trivy.counts.HIGH || 0) + ' hoch'"></span>
+                      <details x-show="i.trivy.top.length"><summary class="faint">Auswahl</summary>
+                        <ul class="muted"><template x-for="v in i.trivy.top" :key="v.id + v.package"><li><span x-text="v.id + ' · ' + v.package + ' ' + v.installed"></span><span x-text="v.fixed ? ' → ' + v.fixed : ' (kein Fix)'"></span></li></template></ul></details></span></template>
+                    <span class="faint" x-show="!i.trivy && i.used">nicht geprüft</span></td></tr>
               </template>
             </tbody>
           </table>
