@@ -96,7 +96,7 @@ async def test_refresh_disabled_and_enabled(db_session, monkeypatch):
         stderr = ""
 
     monkeypatch.setattr("vigilance.actions.runner._ssh_target", fake_target)
-    monkeypatch.setattr(tv, "_run", lambda target, script: calls.append(script) or Res())
+    monkeypatch.setattr(tv, "_run", lambda target, script, timeout=1200: calls.append(script) or Res())
     st = await tv.refresh(db, NOW)
     assert st[str(inv.id)]["images"]["nginx:1.27"]["counts"]["HIGH"] == 1 and len(calls) == 1
     await tv.refresh(db, NOW + timedelta(hours=1))   # not due again
@@ -111,3 +111,25 @@ def test_script_asks_trivy_for_compact_output():
     s = tv.build_script(["nginx:1.27"])
     assert "--format template --template '" in s and "--format json" not in s
     assert s.count("'") % 2 == 0 and "VulnerabilityID" in s and "FixedVersion" in s
+
+
+def test_scan_host_runs_one_call_per_image_and_reports_progress(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from vigilance.core import progress
+    calls, details = [], []
+
+    def fake_run(target, script, timeout=1200):
+        calls.append(script)
+        ref = script.split("@image ", 1)[0] and [r for r in ("a:1", "b:2") if r in script][0]
+        return SimpleNamespace(stdout=f'@image {ref}\n{{"Results": []}}\n', stderr="")
+
+    real = progress.set_detail
+    monkeypatch.setattr(progress, "set_detail", lambda k, d: (details.append(d), real(k, d)))
+    monkeypatch.setattr(tv, "_run", fake_run)
+    progress.start(1)
+    with progress.step("trivy"):
+        images = asyncio.run(tv._scan_host({}, "docker-all", ["a:1", "b:2"]))
+    progress.finish()
+    assert len(calls) == 2 and set(images) == {"a:1", "b:2"}
+    assert any("Image 2 von 2" in (d or "") and "b:2" in d for d in details)
