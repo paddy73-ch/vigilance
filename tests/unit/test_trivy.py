@@ -30,6 +30,14 @@ def test_attach_trivy_matches_latest_and_counts():
     rows = {"images": [{"name": "nginx:latest"}, {"name": "app:1"}, {"name": "other:2"}]}
     t = {"scanned_at": 5, "images": {"nginx": parse_report(REPORT), "app:1": {"error": "x"}}}
     out = attach_trivy(rows, t)
-    assert out["trivy"] == {"scanned_at": 5, "critical": 1, "high": 1, "errors": 1}
+    assert out["trivy"] == {"scanned_at": 5, "critical": 1, "high": 1, "errors": 1, "skipped": 0}
     assert "trivy" in out["images"][0] and "trivy" not in out["images"][2]
     assert attach_trivy({"images": []}, None) == {"images": []}
+
+
+def test_unmatched_report_and_skipped_are_not_hidden():
+    rows = {"images": [{"name": "app:1"}]}
+    t = {"scanned_at": 5, "images": {"other/img:2": parse_report(REPORT)}, "skipped": ["abc123def456"]}
+    out = attach_trivy(rows, t)
+    assert out["trivy"]["critical"] == 1 and out["trivy"]["skipped"] == 1
+    assert [r["name"] for r in out["images"]] == ["app:1", "other/img:2"] and out["images"][1]["trivy"]

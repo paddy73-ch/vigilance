@@ -226,23 +226,31 @@ def docker_images(exposure: Optional[dict], now: Optional[datetime] = None) -> O
 
 
 def attach_trivy(rows: dict, trivy: Optional[dict]) -> dict:
-    """Add the Trivy summary (``discovery.trivy``) to the image rows it belongs to; totals under ``trivy``."""
-    if not trivy or not trivy.get("images"):
+    """Add the Trivy summary (``discovery.trivy``) to the image rows it belongs to. The totals count every
+    report, also those that match no row (they get a row of their own); references Trivy did not check
+    (bare image IDs, more than MAX_IMAGES) are counted as ``skipped``."""
+    if not trivy or not (trivy.get("images") or trivy.get("skipped")):
         return rows
-    by_ref = trivy["images"]
-    crit = high = errors = 0
+    by_ref = dict(trivy.get("images") or {})
+    left = set(by_ref)
     for r in rows["images"]:
         name = r["name"]
-        rep = by_ref.get(name) or (by_ref.get(name[:-7]) if name.endswith(":latest") else None)
-        if rep is None:
-            continue
-        r["trivy"] = rep
+        key = name if name in by_ref else (name[:-7] if name.endswith(":latest") and name[:-7] in by_ref else None)
+        if key is not None:
+            r["trivy"] = by_ref[key]
+            left.discard(key)
+    for key in sorted(left):  # a report without a matching row: still show it
+        rows["images"].append({"name": key, "used": True, "age_days": None, "old": False, "unpinned": False,
+                               "trivy": by_ref[key]})
+    crit = high = errors = 0
+    for rep in by_ref.values():
         if rep.get("error"):
             errors += 1
         else:
             crit += rep["counts"].get("CRITICAL", 0)
             high += rep["counts"].get("HIGH", 0)
-    rows["trivy"] = {"scanned_at": trivy.get("scanned_at"), "critical": crit, "high": high, "errors": errors}
+    rows["trivy"] = {"scanned_at": trivy.get("scanned_at"), "critical": crit, "high": high, "errors": errors,
+                     "skipped": len(trivy.get("skipped") or [])}
     return rows
 
 

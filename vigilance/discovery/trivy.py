@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_IMAGE = "ghcr.io/aquasecurity/trivy:0.65.0"
 INTERVAL = 24 * 3600
 TIMEOUT = 600
+HOST_BUDGET = 1200  # seconds for all images of one host
 MAX_IMAGES = 20
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
 REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@\-]{0,254}$")
@@ -65,12 +66,19 @@ def command(trivy_image: str, ref: str) -> str:
 
 def _run(host: str, port: int, user: str, key_path: str, known_hosts: str, trivy_image: str, refs: List[str]) -> dict:
     client = get_ssh_pool().get_client(host, port, user, key_path, known_hosts, TIMEOUT)
+    deadline = time.monotonic() + HOST_BUDGET
     images: Dict[str, dict] = {}
     for ref in refs:
-        res = client.run_command(command(trivy_image, ref), timeout=TIMEOUT)
+        left = int(deadline - time.monotonic())
+        if left < 30:
+            images[ref] = {"error": "nicht geprüft: Zeitbudget des Hosts aufgebraucht"}
+            continue
+        res = client.run_command(command(trivy_image, ref), timeout=min(TIMEOUT, left))
         if not res.success:
             err = (res.stderr or "").strip().splitlines()
             images[ref] = {"error": (err[-1] if err else "Trivy lieferte keinen Bericht")[:200]}
+            if not err:  # timeout or lost connection: do not keep the host busy with the remaining images
+                deadline = 0
             continue
         rep = parse_report(res.stdout or "")
         images[ref] = rep if rep is not None else {"error": "Trivy-Bericht nicht lesbar"}
@@ -80,16 +88,23 @@ def _run(host: str, port: int, user: str, key_path: str, known_hosts: str, trivy
 async def scan_images(host: str, port: int, user: str, key_path: str, known_hosts: str,
                       used: List[str], trivy_image: str = DEFAULT_IMAGE, force: bool = False) -> Optional[dict]:
     """Trivy summary for the images in use on a host, or None when there is nothing to scan."""
-    refs = sorted({r for r in used if REF_RE.match(r or "") and not r.startswith("sha256:")})[:MAX_IMAGES]
-    if not refs:
+    wanted = sorted({r for r in used if r})
+    refs = [r for r in wanted if REF_RE.match(r) and not r.startswith("sha256:")]
+    skipped = [r for r in wanted if r not in refs] + refs[MAX_IMAGES:]
+    refs = refs[:MAX_IMAGES]
+    if not refs and not skipped:
         return None
+    if not refs:
+        return {"scanned_at": int(time.time()), "images": {}, "skipped": skipped}
     hit = _cache.get(host)
-    if hit and not force and time.time() - hit[0] < INTERVAL and set(hit[1]["images"]) == set(refs):
+    if hit and not force and time.time() - hit[0] < INTERVAL and set(hit[1]["images"]) == set(refs) \
+            and hit[1].get("skipped") == skipped:
         return hit[1]
     try:
         out = await asyncio.to_thread(_run, host, port, user, key_path, known_hosts, trivy_image, refs)
     except Exception as exc:
         logger.warning("Trivy scan on %s failed: %s", host, exc)
         return None
+    out["skipped"] = skipped
     _cache[host] = (time.time(), out)
     return out
