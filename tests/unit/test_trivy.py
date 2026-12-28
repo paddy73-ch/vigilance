@@ -101,3 +101,9 @@ async def test_refresh_disabled_and_enabled(db_session, monkeypatch):
     assert st[str(inv.id)]["images"]["nginx:1.27"]["counts"]["HIGH"] == 1 and len(calls) == 1
     await tv.refresh(db, NOW + timedelta(hours=1))   # not due again
     assert len(calls) == 1
+
+
+def test_script_asks_trivy_for_compact_output():
+    s = tv.build_script(["nginx:1.27"])
+    assert "--format template --template '" in s and "--format json" not in s
+    assert s.count("'") % 2 == 0 and "VulnerabilityID" in s and "FixedVersion" in s
