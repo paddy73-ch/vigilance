@@ -10,7 +10,7 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
   Scan startet Vigilance auf jedem Host mit laufenden Docker-Containern einmal das Trivy-Image
   (`docker run`, Docker-Socket, nur lesen; fest auf Version 0.69.3 mit Digest, weil im März 2026 Trivy-Versionen und „latest“ kurz manipuliert waren) und prüft die laufenden Images auf kritische und hohe Lücken, höchstens
   alle 24 Stunden oder wenn sich die Images ändern. Die Treffer stehen auf der Host-Seite unter „Docker-Images“
-  (Anzahl und eine Auswahl mit Fix-Version). Sie gehören nicht zu den Befunden und lösen keine Meldung aus. Die
+  (Anzahl, davon wie viele einen Fix haben, und eine Auswahl mit Fix-Version). Sie gehören nicht zu den Befunden und lösen keine Meldung aus. Die
   Datenbank von Trivy liegt im Docker-Volume `vigilance-trivy-cache` und wird beim ersten Lauf aus dem Internet geladen.
 ### Neu
 - **Docker-Images auf der Host-Seite:** Hat ein Container oder eine VM Docker, liest der Scan die Images (nur

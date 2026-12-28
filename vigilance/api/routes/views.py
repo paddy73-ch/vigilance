@@ -676,7 +676,10 @@ def docker_section(inv, trivy: Optional[dict] = None) -> Optional[dict]:
         results = trivy.get("images") or {}
         for row in res["images"]:
             row["trivy"] = match_image(results, row["name"], row["repository"], row["tag"], row["id"])
-        res["trivy"] = {"checked_at": trivy.get("checked_at"), "error": trivy.get("error")}
+        seen = [r["trivy"] for r in res["images"] if r.get("trivy") and not r["trivy"].get("error")]
+        res["trivy"] = {"checked_at": trivy.get("checked_at"), "error": trivy.get("error"),
+                        "total": sum(sum((t.get("counts") or {}).values()) for t in seen),
+                        "fixable": sum(t.get("fixable") or 0 for t in seen)}
     return res
 
 
