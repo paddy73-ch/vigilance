@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime, timedelta
 
 import pytest
@@ -26,6 +27,13 @@ def test_script_quotes_images_and_pins_options():
     s = tv.build_script(["nginx:1.27", "ghcr.io/x/app@sha256:abc"])
     assert "for img in nginx:1.27 ghcr.io/x/app@sha256:abc; do" in s
     assert "--scanners vuln --severity CRITICAL,HIGH" in s and tv.CACHE_VOLUME in s
+
+
+def test_trivy_image_is_pinned_by_digest_to_a_safe_version():
+    # Trivy 0.69.4 to 0.69.6 and "latest" were compromised in March 2026 (GHSA-69fq-xp46-6x23)
+    assert re.search(r":0\.69\.3@sha256:[0-9a-f]{64}$", tv.TRIVY_IMAGE)
+    assert ":latest" not in tv.TRIVY_IMAGE
+    assert not any(f":0.69.{n}" in tv.TRIVY_IMAGE for n in (4, 5, 6))
 
 
 def test_summarize_dedupes_and_sorts():

@@ -8,7 +8,7 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ### Neu
 - **Lücken in Docker-Images mit Trivy (abgeschaltet, mit `VIGILANCE_TRIVY_ENABLED=true` einschalten):** Nach einem
   Scan startet Vigilance auf jedem Host mit laufenden Docker-Containern einmal das Trivy-Image
-  (`docker run`, Docker-Socket, nur lesen) und prüft die laufenden Images auf kritische und hohe Lücken, höchstens
+  (`docker run`, Docker-Socket, nur lesen; fest auf Version 0.69.3 mit Digest, weil im März 2026 Trivy-Versionen und „latest“ kurz manipuliert waren) und prüft die laufenden Images auf kritische und hohe Lücken, höchstens
   alle 24 Stunden oder wenn sich die Images ändern. Die Treffer stehen auf der Host-Seite unter „Docker-Images“
   (Anzahl und eine Auswahl mit Fix-Version). Sie gehören nicht zu den Befunden und lösen keine Meldung aus. Die
   Datenbank von Trivy liegt im Docker-Volume `vigilance-trivy-cache` und wird beim ersten Lauf aus dem Internet geladen.

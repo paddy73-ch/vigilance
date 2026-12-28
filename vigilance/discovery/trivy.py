@@ -1,7 +1,7 @@
 """Vulnerabilities in the Docker images that run on a host, with Trivy (opt-in: ``VIGILANCE_TRIVY_ENABLED=true``).
 
 After a scan, for every container or VM whose running containers use images, Vigilance starts the Trivy image
-(``ghcr.io/aquasecurity/trivy``) once through ``docker run`` on that host, read-only against the Docker socket, and
+(``ghcr.io/aquasecurity/trivy``, pinned, see ``TRIVY_IMAGE``) once through ``docker run`` on that host, read-only against the Docker socket, and
 scans only the images a running container uses (not the unused ones). Trivy keeps its vulnerability database in the
 Docker volume ``vigilance-trivy-cache``; the first run downloads it from the internet. A host is scanned again
 after 24 hours or when its set of running images changes. Findings are not part of the finding lists,
@@ -19,7 +19,12 @@ from typing import Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 STATE_KEY = "trivy.state"
-TRIVY_IMAGE = "ghcr.io/aquasecurity/trivy:latest"
+# Pinned by tag AND digest on purpose: in March 2026 the Trivy releases 0.69.4 to 0.69.6 and the "latest" tag were
+# briefly replaced by malicious builds (GHSA-69fq-xp46-6x23, CVE-2026-33634). Aqua names 0.69.3 as safe and says
+# images referenced by digest were not affected. This container gets the Docker socket of the host, so it must
+# never follow a moving tag. Raise the version only after reading Aqua's advisories; the vulnerability database
+# is downloaded separately and stays current without a new image.
+TRIVY_IMAGE = "ghcr.io/aquasecurity/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c"
 CACHE_VOLUME = "vigilance-trivy-cache"
 SEVERITIES = ("CRITICAL", "HIGH")
 RESCAN_AFTER = timedelta(hours=24)
