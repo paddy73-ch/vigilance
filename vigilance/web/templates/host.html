@@ -101,7 +101,7 @@
             <span x-show="h.docker.old_used"><strong x-text="h.docker.old_used"></strong> laufende Images sind älter als 180 Tage.</span>
             <span x-show="h.docker.unpinned_used"><strong x-text="h.docker.unpinned_used"></strong> laufende Images nutzen „latest“ (kein fester Stand).</span></p>
           <table class="table">
-            <thead><tr><th>Image</th><th>Alter</th><th>Status</th><th x-show="h.docker.trivy">Lücken</th></tr></thead>
+            <thead><tr><th>Image</th><th>Alter</th><th>Status</th><th x-show="h.docker.trivy">Lücken (davon mit Fix)</th></tr></thead>
             <tbody>
               <template x-for="i in h.docker.images" :key="i.name + i.age_days">
                 <tr><td x-text="i.name"></td>
@@ -109,6 +109,7 @@
                   <td><span x-text="i.used ? 'läuft' : 'ungenutzt'"></span><span x-show="i.old"> · alt</span><span x-show="i.unpinned"> · latest</span></td>
                   <td x-show="h.docker.trivy"><template x-if="i.trivy && i.trivy.error"><span class="faint" x-text="i.trivy.error"></span></template>
                     <template x-if="i.trivy && !i.trivy.error"><span><span x-text="(i.trivy.counts.CRITICAL || 0) + ' kritisch, ' + (i.trivy.counts.HIGH || 0) + ' hoch'"></span>
+                      <span class="muted" x-show="i.trivy.fixable" x-text="'· davon mit Fix: ' + ((i.trivy.fixable.CRITICAL || 0) + (i.trivy.fixable.HIGH || 0))"></span>
                       <details x-show="i.trivy.top.length"><summary class="faint">Auswahl</summary>
                         <ul class="muted"><template x-for="v in i.trivy.top" :key="v.id + v.package"><li><span x-text="v.id + ' · ' + v.package + ' ' + v.installed"></span><span x-text="v.fixed ? ' → ' + v.fixed : ' (kein Fix)'"></span></li></template></ul></details></span></template>
                     <span class="faint" x-show="!i.trivy && i.used">nicht geprüft</span></td></tr>

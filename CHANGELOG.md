@@ -6,6 +6,8 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Trivy-Spalte zeigt „davon mit Fix“:** Neben der Zahl kritischer und hoher Lücken eines Images steht, wie viele
+  davon schon eine behobene Version haben (Image aktualisieren genügt).
 - **Lücken in Docker-Images mit Trivy (abgeschaltet, mit `VIGILANCE_TRIVY_ENABLED=true` einschalten):** Nach einem
   Scan startet Vigilance auf jedem Host mit laufenden Docker-Containern einmal das Trivy-Image
   (`docker run`, Docker-Socket, nur lesen; fest auf Version 0.69.3 mit Digest, weil im März 2026 Trivy-Versionen und „latest“ kurz manipuliert waren) und prüft die laufenden Images auf kritische und hohe Lücken, höchstens

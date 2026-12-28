@@ -40,6 +40,7 @@ def test_summarize_dedupes_and_sorts():
     r = tv.summarize(report(("CVE-2", "libx", "1", None, "HIGH"), ("CVE-1", "liby", "2", "3", "CRITICAL"),
                             ("CVE-1", "liby", "2", "3", "CRITICAL"), ("CVE-3", "libz", "1", "2", "HIGH")))
     assert r["counts"] == {"CRITICAL": 1, "HIGH": 2}
+    assert r["fixable"] == {"CRITICAL": 1, "HIGH": 1}  # CVE-2 has no fix
     assert [v["id"] for v in r["top"]] == ["CVE-1", "CVE-3", "CVE-2"]  # critical first, fixable before unfixable
     assert r["os"] == "debian"
 
