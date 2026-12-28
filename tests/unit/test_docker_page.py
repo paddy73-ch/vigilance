@@ -33,3 +33,10 @@ async def test_overview_lists_images_with_trivy(db_session):
     assert len(res["images"]) == 1 and res["images"][0]["host"] == "docker-all"
     assert res["images"][0]["trivy"]["counts"]["CRITICAL"] == 2
     assert res["checked"][0]["host"] == "docker-all" and res["trivy_enabled"] is True
+
+
+def test_asset_version_changes_with_the_static_files():
+    from vigilance.web.routes import _asset_version
+    from vigilance import __version__
+    v = _asset_version()
+    assert v.startswith(__version__ + "-") and len(v) == len(__version__) + 9

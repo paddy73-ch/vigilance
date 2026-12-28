@@ -6,6 +6,10 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Behoben
+- **Neue JavaScript- und CSS-Dateien erreichen den Browser nach einem Deploy:** Die Versionsnummer im Dateinamen
+  änderte sich nur bei einem Release, deshalb zeigte der Browser nach Updates mit gleicher Version zum Teil alte Dateien
+  (zum Beispiel UTC-Zeit statt Ortszeit auf der Docker-Seite). Jetzt hängt ein Hash der Dateien dran.
+### Behoben
 - **Tabelle auf der Seite „Docker“ und bei den Docker-Images eines Hosts:** Die Tabellen hatten keinen Stil (keine Linien,
   keine Abstände, Spalten klebten aneinander). Sie sehen jetzt aus wie die übrigen Tabellen, mit rechtsbündigen Zahlen.
   Die Zeit der letzten Trivy-Prüfung steht in Ortszeit statt UTC.
