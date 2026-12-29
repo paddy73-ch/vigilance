@@ -5,6 +5,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Geändert
+- **Verwaltung:** Der Tab „Einstellungen" steht jetzt an erster Stelle.
+
 ### Neu
 - **Quelle „Proxmox Security Advisories“:** Vigilance liest den Feed von proxmoxcve.com und meldet Pakete wie
   `pve-qemu-kvm`, `qemu-server`, `pmg-api`, `proxmox-backup-server` oder `spiceterm`, die älter sind als die Version mit
