@@ -1,12 +1,12 @@
 {% set path = request.url.path %}
 <div class="page-head"><div><h1>Verwaltung</h1></div></div>
 <nav class="tabs" aria-label="Verwaltung">
+  <a href="/admin/settings" {% if path == '/admin/settings' %}aria-current="page"{% endif %}>Einstellungen</a>
   <a href="/admin/sources" {% if path == '/admin/sources' %}aria-current="page"{% endif %}>Quellen</a>
   <a href="/admin/exceptions" {% if path == '/admin/exceptions' %}aria-current="page"{% endif %}>Ausnahmen</a>
   <a href="/admin/actions" {% if path == '/admin/actions' %}aria-current="page"{% endif %}>Aktionen</a>
   <a href="/admin/firewall" {% if path == '/admin/firewall' %}aria-current="page"{% endif %}>Firewall-Änderungen</a>
   <a href="/admin/scans" {% if path == '/admin/scans' %}aria-current="page"{% endif %}>Scan-Protokoll</a>
-  <a href="/admin/settings" {% if path == '/admin/settings' %}aria-current="page"{% endif %}>Einstellungen</a>
   <a href="/admin/changelog" {% if path == '/admin/changelog' %}aria-current="page"{% endif %}>Änderungsprotokoll</a>
   <a href="/admin/limits" {% if path == '/admin/limits' %}aria-current="page"{% endif %}>Grenzen</a>
 </nav>

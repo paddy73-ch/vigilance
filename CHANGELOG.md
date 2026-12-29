@@ -5,6 +5,9 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Geändert
+- **Verwaltung:** Der Tab „Einstellungen" steht jetzt an erster Stelle.
+
 ### Neu
 - **Nach einer Aktion werden nur die betroffenen Hosts neu gelesen:** Wenn Vorschläge umgesetzt wurden (Updates,
   SSH, Auto-Updates usw.), liest Vigilance danach nur die Hosts erneut, auf denen etwas geändert wurde, statt alle.
