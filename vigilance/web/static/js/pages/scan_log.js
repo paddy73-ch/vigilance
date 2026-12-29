@@ -12,6 +12,7 @@ document.addEventListener("alpine:init", () => {
       const avg = done.reduce((a, r) => a + r.duration_seconds, 0) / done.length;
       return "Mittlere Dauer " + V.duration(avg) + " über " + V.plural(done.length, "Scan", "Scans");
     },
+    typeLabel(t) { return t === "hosts" ? "nur betroffene Hosts" : ""; },
     statusLabel(s) { return { completed: "fertig", failed: "fehlgeschlagen", running: "läuft" }[s] || s; },
     statusClass(s) { return { completed: "tag-ok", failed: "tag-crit" }[s] || ""; },
   }));

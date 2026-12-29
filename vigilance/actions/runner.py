@@ -614,27 +614,35 @@ async def _execute(batch_id: str):
         first = [r.id for r in runs if r.inventory_id in proxies]
         rest = [r.id for r in runs if r.inventory_id not in proxies]
 
-        changed = False
+        host_of = {r.id: r.inventory_id for r in runs}
+        changed_hosts: Set[int] = set()  # only these are read again afterwards
         started: Dict[int, int] = {}  # run id -> inventory id of containers Vigilance started
+
+        async def one(run_id):
+            if await _execute_run(run_id, started) and host_of.get(run_id):
+                changed_hosts.add(host_of[run_id])
+
         for run_id in first:
-            changed |= await _execute_run(run_id, started)
+            await one(run_id)
         sem = asyncio.Semaphore(max(1, PARALLEL))
 
         async def bounded(run_id):
             async with sem:
-                return await _execute_run(run_id, started)
+                await one(run_id)
 
-        changed |= any(await asyncio.gather(*(bounded(r) for r in rest)))
+        await asyncio.gather(*(bounded(r) for r in rest))
+    hosts = sorted(changed_hosts)
     if started:
         # scan while the started containers still run, so their packages are current, then shut them down
         try:
-            await trigger_scan_now(wait=True)
+            if hosts:
+                await trigger_scan_now(wait=True, hosts=hosts)
         except Exception:
             logger.exception("Scan after actions failed")
         await _shutdown_started(started)
-    elif changed:
+    elif hosts:
         try:
-            await trigger_scan_now()
+            await trigger_scan_now(hosts=hosts)
         except Exception:
             logger.exception("Scan after actions could not be started")
 

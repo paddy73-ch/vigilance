@@ -97,6 +97,9 @@ async def test_plan_full_upgrade_and_blocked(client, any_engine):
         assert box["blocked"] and box["commands"] == []
 
 
+scan_hosts = []  # the hosts argument of each rescan after a batch
+
+
 def _patch_exec(monkeypatch, maker, calls, scans, detached=None):
     async def fake_run(target, body, timeout):
         calls.append((target["host"], body))
@@ -107,6 +110,7 @@ def _patch_exec(monkeypatch, maker, calls, scans, detached=None):
 
     async def fake_scan(*a, **k):
         scans.append(1)
+        scan_hosts.append(k.get("hosts"))
         return 1
 
     import vigilance.core.scheduler as sched
@@ -174,6 +178,7 @@ async def test_execute_batch_containers(client, any_engine, monkeypatch):
     assert calls[0][1].startswith("set -e\nexport DEBIAN_FRONTEND=noninteractive")
     assert "sudo" not in calls[0][1]
     assert scans == [1]  # rescan after the batch
+    assert scan_hosts[-1] == [client.hosts["adguard"].id]  # only the host that was changed, not "box" (skipped)
     hist = (await client.get("/api/actions")).json()["runs"]
     assert "output" not in hist[0]
     assert (await client.get(f"/api/actions/{runs['adguard']['id']}")).json()["output"].endswith("Done")
@@ -531,7 +536,7 @@ async def test_stopped_container_started_scanned_and_shut_down(db_session, monke
     async def target(db, i):
         return {}
 
-    async def scan(full=False, wait=False):
+    async def scan(full=False, wait=False, hosts=None):
         events.append(f"scan wait={wait}")
         return 1
 

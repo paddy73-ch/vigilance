@@ -6,6 +6,12 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 ## Unveröffentlicht
 
 ### Neu
+- **Nach einer Aktion werden nur die betroffenen Hosts neu gelesen:** Wenn Vorschläge umgesetzt wurden (Updates,
+  SSH, Auto-Updates usw.), liest Vigilance danach nur die Hosts erneut, auf denen etwas geändert wurde, statt alle.
+  Das gilt auch, wenn eine VM in den Scan aufgenommen wird. Router, Trivy und die Proxmox-VE-Prüfung entfallen dabei
+  (Letztere läuft, wenn der Proxmox-Host selbst dabei ist). CVE-Abgleich und Zuordnung der Funde laufen wie sonst.
+  Im Scan-Protokoll trägt ein solcher Lauf die Marke „nur betroffene Hosts“ und zählt nicht als letzter vollständiger
+  Scan in der Übersicht. „Jetzt scannen“ liest weiterhin alle Hosts.
 - **Quelle „Proxmox Security Advisories“:** Vigilance liest den Feed von proxmoxcve.com und meldet Pakete wie
   `pve-qemu-kvm`, `qemu-server`, `pmg-api`, `proxmox-backup-server` oder `spiceterm`, die älter sind als die Version mit
   dem Fix. Bisher prüfte Vigilance bei Proxmox nur `pve-manager` (über NVD). Der Feed ist keine offizielle

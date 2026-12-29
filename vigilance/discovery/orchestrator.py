@@ -4,7 +4,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,7 +60,10 @@ class DiscoveryOrchestrator:
         self.db = db
         self.ssh_pool = get_ssh_pool()
 
-    async def discover_all(self, scan_run_id: int) -> ScanResult:
+    async def discover_all(self, scan_run_id: int, only_hosts: Optional[Sequence[int]] = None) -> ScanResult:
+        """Read all hosts, or only the given inventory ids (after an action): Proxmox is still asked about
+        everything (cheap, keeps names and states current), but only those hosts are read over SSH."""
+        self.only_hosts = set(only_hosts) if only_hosts else None
         result = ScanResult()
         scan_run = await self.db.get(ScanRun, scan_run_id)
         from vigilance.core.runtime_settings import load_vm_overrides
@@ -490,6 +493,11 @@ class DiscoveryOrchestrator:
         """Fetch the queued containers / VMs in parallel (at most ssh_parallel_jobs at a time), then save
         them one after the other: the database session must not be used concurrently."""
         pending, self._pending = list(getattr(self, "_pending", [])), []
+        only = getattr(self, "only_hosts", None)
+        if only is not None:
+            kept = [p for p in pending if p[0].id in only]
+            result.nodes_scanned -= len(pending) - len(kept)
+            pending = kept
         if not pending:
             return
         autoinstall = await keyinstall.autoinstall_enabled(self.db)

@@ -877,15 +877,15 @@ async def overview(db: AsyncSession = Depends(get_db), _: Optional[User] = Depen
                 d["hosts"].add(inv_id)
 
     last_scan = (await db.execute(
-        select(ScanRun).where(ScanRun.scan_type != "cve_sync").order_by(ScanRun.started_at.desc()).limit(1)
+        select(ScanRun).where(ScanRun.scan_type.not_in(("cve_sync", "hosts"))).order_by(ScanRun.started_at.desc()).limit(1)
     )).scalar_one_or_none()
     last_done = (await db.execute(
-        select(ScanRun).where(ScanRun.scan_type != "cve_sync", ScanRun.status == "completed")
+        select(ScanRun).where(ScanRun.scan_type.not_in(("cve_sync", "hosts")), ScanRun.status == "completed")
         .order_by(ScanRun.started_at.desc()).limit(1)
     )).scalar_one_or_none()
     # start of the newest finished scan: changes made after it are not in the data yet (overview buttons)
     fresh_since = await db.scalar(
-        select(func.max(ScanRun.started_at)).where(ScanRun.scan_type != "cve_sync", ScanRun.status == "completed"))
+        select(func.max(ScanRun.started_at)).where(ScanRun.scan_type.not_in(("cve_sync", "hosts")), ScanRun.status == "completed"))
     sources = [s for s in annotate_enabled((await db.execute(select(CVESyncStatus))).scalars().all()) if s.enabled]
     snaps = (await db.execute(
         select(FindingSnapshot).where(FindingSnapshot.day >= (now - timedelta(days=30)).date()).order_by(FindingSnapshot.day)
@@ -1444,6 +1444,6 @@ async def switch_vm_scan(inventory_id: int, body: VMScanSwitch, db: AsyncSession
     await db.commit()
     started = False
     if body.enabled:
-        sched._spawn(sched.trigger_scan_now(), name=f"scan-after-vm-{inv.vmid}")
+        sched._spawn(sched.trigger_scan_now(hosts=[inv.id]), name=f"scan-after-vm-{inv.vmid}")
         started = True
     return {"vmid": inv.vmid, "enabled": body.enabled, "ip": ip, "scan_started": started}
