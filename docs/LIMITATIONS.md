@@ -127,6 +127,16 @@ sichtbar, solange eine davon eingeschaltet ist.
 - Tailscale veröffentlicht nicht jede behobene Lücke als Bulletin (zum Beispiel keine Updates von
   Abhängigkeiten). Diese fehlen.
 
+## Proxmox Security Advisories
+
+- Quelle: der Feed von proxmoxcve.com (Drittseite, nicht Proxmox selbst, ohne CVE-Nummern; die PSA-Nummer ist die ID).
+- Abgefragt nur, wenn auf einem Host ein Proxmox-Paket (`pve-*`, `proxmox-*`, `pmg-*`, `qemu-server` ...) installiert ist.
+- Bekannt ist nur die Version mit dem Fix, nicht der Beginn des Problems. Vigilance meldet ein Paket nur, wenn seine
+  Hauptversion zur Fix-Version passt (`qemu-server 8.x` gegen den Fix `9.2.25` wird nicht gemeldet). Hosts auf einer
+  älteren Serie fehlen deshalb.
+- Kernel-Meldungen nennen Kernel-Images, keine Pakete der Hosts: gespeichert, aber ohne Befund.
+- `pve-manager` prüft zusätzlich die NVD-Abfrage der Proxmox-Seite; beide Quellen können dieselbe Lücke melden.
+
 ## Lösungsvorschläge
 
 - **Updates:** Der Scan liest `apt list --upgradable`. In Containern lädt er die Paketlisten vorher mit

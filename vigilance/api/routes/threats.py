@@ -31,7 +31,7 @@ F, T, C, I = VulnerabilityFinding, DiscoveredTool, CVEEntry, Inventory
 EXPOSURE_ORDER = {"internet": -1, "network": 0, "local": 1, "running": 2, "unknown": 3, "idle": 4}
 LEVEL_ORDER = {lvl: i for i, lvl in enumerate(LEVELS)}
 SOURCE_LABEL = {"ghsa": "GitHub Advisory", "osv": "OSV", "nvd": "NVD", "debian": "Debian", "ubuntu": "Ubuntu",
-                "tailscale": "Tailscale"}
+                "tailscale": "Tailscale", "proxmox": "Proxmox"}
 
 
 def _check_of(check_json: Optional[str]) -> dict:

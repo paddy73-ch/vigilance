@@ -5,6 +5,13 @@ ursprünglichen, privaten Repositorys; dessen Geschichte wurde vor der Veröffen
 
 ## Unveröffentlicht
 
+### Neu
+- **Quelle „Proxmox Security Advisories“:** Vigilance liest den Feed von proxmoxcve.com und meldet Pakete wie
+  `pve-qemu-kvm`, `qemu-server`, `pmg-api`, `proxmox-backup-server` oder `spiceterm`, die älter sind als die Version mit
+  dem Fix. Bisher prüfte Vigilance bei Proxmox nur `pve-manager` (über NVD). Der Feed ist keine offizielle
+  Proxmox-Quelle und hat keine CVE-Nummern. Kernel-Meldungen werden gespeichert, erzeugen aber keinen Befund.
+  Abgefragt nur, wenn auf einem Host ein Proxmox-Paket installiert ist; abschaltbar auf der Seite „Quellen“.
+
 ### Behoben
 - **Neue JavaScript- und CSS-Dateien erreichen den Browser nach einem Deploy:** Die Versionsnummer im Dateinamen
   änderte sich nur bei einem Release, deshalb zeigte der Browser nach Updates mit gleicher Version zum Teil alte Dateien

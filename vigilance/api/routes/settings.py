@@ -118,7 +118,7 @@ async def get_settings(
         "ssh_key_helper": keyinstall.HELPER,
         "gotify_configured": bool(settings.notifications and settings.notifications.gotify and settings.notifications.gotify.url),
         "gotify": _gotify_info(),
-        "sources_disabled": [s for s in ("nvd", "debian", "ubuntu", "ghsa", "osv", "tailscale") if not _source_on(s)],
+        "sources_disabled": [s for s in ("nvd", "debian", "ubuntu", "ghsa", "osv", "tailscale", "proxmox") if not _source_on(s)],
         "proxmox_nodes_configured": len(settings.proxmox_nodes),
         "proxmox_nodes": [
             {

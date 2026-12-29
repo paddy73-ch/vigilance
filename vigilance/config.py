@@ -83,6 +83,8 @@ class CVESyncConfig:
         self.ghsa = sources.get("ghsa", {"enabled": True, "interval_hours": 6})
         # Tailscale security bulletins (only queried when the tailscale package is installed)
         self.tailscale = sources.get("tailscale", {"enabled": True})
+        # Proxmox security advisories (proxmoxcve.com feed; only queried when a Proxmox package is installed)
+        self.proxmox = sources.get("proxmox", {"enabled": True})
         # NVD has no package-level query for distro packages; matching is name based only.
         self.nvd = sources.get("nvd", {"enabled": False, "interval_hours": 24, "api_key": "", "max_pages": 0})
         # OSV's Debian:N data is generated from the Debian Security Tracker, so the
