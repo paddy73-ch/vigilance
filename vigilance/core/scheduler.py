@@ -25,6 +25,7 @@ from typing import Dict, Optional, Sequence
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from sqlalchemy import select
 
 from vigilance.config import settings
 from vigilance.core import progress, schedule
@@ -32,6 +33,7 @@ from vigilance.core.notifications import get_digest_queue, notify_digest
 from vigilance.cve.sync import CVESyncOrchestrator
 from vigilance.database import crud
 from vigilance.database.base import async_session_maker
+from vigilance.database.models import Inventory
 from vigilance.discovery.orchestrator import DiscoveryOrchestrator
 
 logger = logging.getLogger(__name__)
@@ -46,8 +48,11 @@ async def run_pipeline(
     full: bool = False,
     scan_run_id: Optional[int] = None,
     sources: Optional[Sequence[str]] = None,
+    only_hosts: Optional[Sequence[int]] = None,
 ) -> Dict[str, dict]:
-    """Scan (optional) -> sync for discovered tools -> match. Returns the sync results."""
+    """Scan (optional) -> sync for discovered tools -> match. Returns the sync results.
+    With ``only_hosts`` (inventory ids) only those hosts are read over SSH; the CVE sync and the matching
+    still cover everything (cheap), router, Trivy and the Proxmox VE check are left out."""
     async with _pipeline_lock:
         async with async_session_maker() as db:
             run_id = scan_run_id
@@ -56,33 +61,38 @@ async def run_pipeline(
             try:
                 if with_scan:
                     if run_id is None:
-                        run = await crud.create_scan_run(db, "full" if full else "incremental")
+                        run = await crud.create_scan_run(db, scan_type_for(full, only_hosts))
                         await db.commit()
                         run_id = run.id
                     progress.start(run_id)
                     logger.info("Scan #%s started", run_id)
-                    result = await DiscoveryOrchestrator(db).discover_all(run_id)
+                    result = await DiscoveryOrchestrator(db).discover_all(run_id, only_hosts=only_hosts)
                     await db.commit()
 
                 sync = CVESyncOrchestrator(db)
                 sync_results = await sync.sync_all(sources=sources, scan_run_id=run_id if with_scan else None)
 
                 if with_scan:
+                    partial = bool(only_hosts)
+                    node_scanned = partial and bool((await db.execute(select(Inventory.id).where(
+                        Inventory.id.in_(list(only_hosts)), Inventory.type == "node"))).first())
                     try:  # the router is read after each scan (only if configured)
-                        from vigilance.discovery import router
-                        async with progress.step("router"):
-                            await router.refresh(db)
+                        if not partial:
+                            from vigilance.discovery import router
+                            async with progress.step("router"):
+                                await router.refresh(db)
                     except Exception as exc:
                         logger.warning("Router check failed: %s", exc)
                     try:  # Proxmox VE's own CVEs (NVD), from the pve-manager version of this scan
-                        from vigilance.discovery import pve_cves
-                        async with progress.step("pve_cves"):
-                            await pve_cves.refresh(db)
+                        if not partial or node_scanned:
+                            from vigilance.discovery import pve_cves
+                            async with progress.step("pve_cves"):
+                                await pve_cves.refresh(db)
                     except Exception as exc:
                         logger.warning("Proxmox VE check failed: %s", exc)
                     try:  # vulnerabilities in running Docker images (opt-in, VIGILANCE_TRIVY_ENABLED)
                         from vigilance.config import settings as _cfg
-                        if _cfg.trivy_enabled:
+                        if _cfg.trivy_enabled and not partial:
                             from vigilance.discovery import trivy
                             async with progress.step("trivy"):
                                 await trivy.refresh(db, force=scan_run_id is not None)  # "Jetzt scannen" prüft immer neu
@@ -305,22 +315,28 @@ def _spawn(coro, name: str):
     return task
 
 
-async def trigger_scan_now(full: bool = False, wait: bool = False) -> int:
+def scan_type_for(full: bool, only_hosts: Optional[Sequence[int]] = None) -> str:
+    """"hosts" = only the given hosts were read (after an action); it does not count as the last full scan."""
+    return "hosts" if only_hosts else ("full" if full else "incremental")
+
+
+async def trigger_scan_now(full: bool = False, wait: bool = False, hosts: Optional[Sequence[int]] = None) -> int:
     """Start the pipeline; returns the scan_run_id immediately unless ``wait`` is set.
+    ``hosts`` (inventory ids) limits the reading over SSH to those hosts.
     With ``wait`` a failure is raised to the caller (the CLI reports it); it is also stored on the run."""
     async with async_session_maker() as db:
-        run = await crud.create_scan_run(db, "full" if full else "incremental")
+        run = await crud.create_scan_run(db, scan_type_for(full, hosts))
         await db.commit()
         run_id = run.id
 
     async def job():
         try:
-            await run_pipeline(with_scan=True, full=full, scan_run_id=run_id)
+            await run_pipeline(with_scan=True, full=full, scan_run_id=run_id, only_hosts=hosts)
         except Exception:
             pass  # logged and stored on the scan run
 
     if wait:
-        await run_pipeline(with_scan=True, full=full, scan_run_id=run_id)
+        await run_pipeline(with_scan=True, full=full, scan_run_id=run_id, only_hosts=hosts)
     else:
         _spawn(job(), name=f"pipeline-{run_id}")
     return run_id

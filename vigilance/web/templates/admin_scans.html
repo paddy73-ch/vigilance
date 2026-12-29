@@ -12,7 +12,7 @@
       <template x-for="r in (runs || [])" :key="r.id">
         <tbody>
           <tr>
-            <td data-label="Start"><span x-text="V.date(r.started_at + 'Z')"></span> <span class="faint" x-text="'#' + r.id"></span></td>
+            <td data-label="Start"><span x-text="V.date(r.started_at + 'Z')"></span> <span class="faint" x-text="'#' + r.id"></span> <span class="tag" x-show="typeLabel(r.scan_type)" x-text="typeLabel(r.scan_type)"></span></td>
             <td data-label="Dauer" class="num" x-text="r.duration_seconds != null ? V.duration(r.duration_seconds) : (r.status === 'running' ? 'läuft' : '–')"></td>
             <td data-label="Status"><span class="tag" :class="statusClass(r.status)" x-text="statusLabel(r.status)"></span></td>
             <td data-label="Hosts" class="num" x-text="V.n(r.nodes_scanned)"></td>
