@@ -21,6 +21,7 @@ LABELS = {
     "osv": "OSV abgleichen",
     "ghsa": "GitHub Advisories abgleichen",
     "tailscale": "Tailscale-Bulletins abgleichen",
+    "proxmox": "Proxmox-Advisories abgleichen",
     "debian": "Debian Tracker abgleichen",
     "ubuntu": "Ubuntu abgleichen",
     "kev": "CISA KEV laden",

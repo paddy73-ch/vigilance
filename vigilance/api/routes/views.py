@@ -100,6 +100,8 @@ def _links(cve: C) -> List[dict]:
         links.append({"label": "OSV", "url": f"https://osv.dev/vulnerability/{cve.cve_id}"})
     if cve.source == "tailscale":
         links.append({"label": "Tailscale Security Bulletin", "url": f"https://tailscale.com/security-bulletins/#{cve.cve_id.lower()}"})
+    if cve.source == "proxmox":
+        links.append({"label": "Proxmox Security Advisory", "url": f"https://proxmoxcve.com/de/psa/{cve.cve_id}"})
     if cve.source == "ghsa":
         links.append({"label": "GitHub Advisory", "url": f"https://github.com/advisories/{cve.cve_id}"})
     try:
@@ -559,6 +561,9 @@ def source_note(source: Optional[str], title: Optional[str], description: Option
     if source == "tailscale":
         from vigilance.cve.tailscale import limitation_note
         return limitation_note(title, description)
+    if source == "proxmox":
+        from vigilance.cve.proxmox_psa import limitation_note
+        return limitation_note()
     return None
 
 

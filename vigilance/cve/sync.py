@@ -17,6 +17,7 @@ from sqlalchemy.orm import selectinload
 from vigilance.config import settings
 from vigilance.cve import ghsa as ghsa_mod
 from vigilance.cve import osv as osv_mod
+from vigilance.cve import proxmox_psa as proxmox_mod
 from vigilance.cve import tailscale as tailscale_mod
 from vigilance.cve.debian import sync_debian
 from vigilance.cve.findings import DirectMatches, MatchStats, match_findings
@@ -30,7 +31,7 @@ from vigilance.database.models import CVEEntry, DiscoveredTool
 
 logger = logging.getLogger(__name__)
 
-ALL_SOURCES = ("osv", "ghsa", "tailscale", "nvd", "debian", "ubuntu")
+ALL_SOURCES = ("osv", "ghsa", "tailscale", "proxmox", "nvd", "debian", "ubuntu")
 # Threat intelligence: no advisories of their own, only rank open findings (cve/threat.py)
 from vigilance.cve.threat import INTEL_SOURCES  # noqa: E402
 LISTED_SOURCES = ALL_SOURCES + INTEL_SOURCES
@@ -54,8 +55,9 @@ def _source_enabled(source: str) -> bool:
     if source in INTEL_SOURCES:
         cfg = getattr(settings.cve_sync, source, None) if settings.cve_sync else None
         return bool((cfg or {}).get("enabled", True))
-    if source in ("tailscale", "nvd"):
+    if source in ("tailscale", "proxmox", "nvd"):
         # tailscale: vendor source, only queried when the package is installed.
+        # proxmox: advisory feed, only queried when a Proxmox package (pve-*, proxmox-*, pmg-* ...) is installed.
         # nvd: also needed for the router firmware. Both on unless switched off.
         cfg = getattr(settings.cve_sync, source, None) if settings.cve_sync else None
         return bool((cfg or {}).get("enabled", True))
@@ -162,6 +164,14 @@ class CVESyncOrchestrator:
                 return bulletins
             start("tailscale", run_tailscale)
 
+        proxmox_needed = "proxmox" in wanted and any(proxmox_mod.is_proxmox_tool(t) for t in tools)
+        advisories: list = []
+        if proxmox_needed:
+            async def run_proxmox():
+                advisories.extend(await proxmox_mod.fetch_advisories())
+                return advisories
+            start("proxmox", run_proxmox)
+
         if "debian" in wanted:
             suites = (settings.cve_sync.debian if settings.cve_sync else {}).get("suites", ["bookworm", "trixie"])
             start("debian", lambda: sync_debian(suites))
@@ -218,6 +228,17 @@ class CVESyncOrchestrator:
                                             "message": "Tailscale ist auf keinem Host installiert."}
                     await self._set_status("tailscale", status="skipped", entries_count=0,
                                            last_sync_at=datetime.utcnow(), error_message=results["tailscale"]["message"])
+
+            if "proxmox" in wanted:
+                if proxmox_needed:
+                    results["proxmox"] = await self._sync_source("proxmox", fetched("proxmox"))
+                    if results["proxmox"].get("status") == "success":
+                        await self._set_status("proxmox", error_message=proxmox_mod.summary(advisories))
+                else:
+                    results["proxmox"] = {"status": "skipped", "count": 0,
+                                          "message": "Auf keinem Host ist ein Proxmox-Paket installiert."}
+                    await self._set_status("proxmox", status="skipped", entries_count=0,
+                                           last_sync_at=datetime.utcnow(), error_message=results["proxmox"]["message"])
 
             if "debian" in fetches:
                 results["debian"] = await self._sync_source("debian", fetched("debian"), names)
